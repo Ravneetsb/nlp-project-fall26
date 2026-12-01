@@ -1,0 +1,285 @@
+import csv
+import hashlib
+import json
+import random
+import time
+from collections import Counter
+
+from .corpus import normalized, read_review, read_rows, sha256, write_json, write_review, write_rows
+from .systems import CONDITIONS, MARIAN, PARAPHRASER, REWRITE, TRANSLATE, TRANSLATOR, Chat, Marian, Memory
+
+
+def freeze(args):
+    out = args.out
+    inputs = {row["id"]: row for row in read_rows(out / "candidates.jsonl")}
+    reviewed = {}
+    for label in read_review(args.labels):
+        if not label["sense"]:
+            continue
+        record = inputs[label["id"]]
+        sense = label["sense"].strip().lower()
+        if sense not in {"figurative", "literal", "ordinary", "uncertain"}:
+            raise ValueError(f"Invalid source label for {label['id']}")
+        if sense in {"figurative", "literal"} and not label["idiom"].strip():
+            raise ValueError(f"Missing idiom type for {label['id']}")
+        if label["id"] in reviewed:
+            raise ValueError(f"Duplicate source judgment for {label['id']}")
+        reviewed[label["id"]] = dict(record, sense=sense, idiom=label["idiom"].strip(),
+                                     meaning=label["meaning"].strip())
+
+    selected = []
+    seen_text = set()
+    for sense, limit in (("figurative", 60), ("literal", 20), ("ordinary", 20)):
+        candidates = [row for row in reviewed.values() if row["sense"] == sense]
+        types, docs = Counter(), Counter()
+        for _ in range(limit):
+            candidates = [row for row in candidates if normalized(row["en"]) not in seen_text]
+            if not candidates:
+                break
+
+            def rank(row):
+                length = len(row["en"].split())
+                distance = min((abs(length - len(other["en"].split()))
+                                + 4 * (row["year"] // 5 != other["year"] // 5)
+                                for other in selected if other["sense"] == "figurative"), default=0)
+                return types[row["idiom"].casefold()], docs[row["document"]], distance if sense == "ordinary" else 0, row["id"]
+
+            row = min(candidates, key=rank)
+            selected.append(row)
+            seen_text.add(normalized(row["en"]))
+            types[row["idiom"].casefold()] += 1
+            docs[row["document"]] += 1
+
+    figurative = [row for row in selected if row["sense"] == "figurative"]
+    type_count = len({normalized(row["idiom"]) for row in figurative})
+    use_tide = len(figurative) < 40 or type_count < 15
+    if use_tide and args.tide:
+        with args.tide.open(newline="") as stream:
+            tide = list(enumerate(csv.DictReader(stream), 1))
+        random.Random(args.seed).shuffle(tide)
+        blocked = seen_text | {normalized(row["en"]) for row in read_rows(out / "dev.jsonl")}
+        count = 0
+        pair_limit = min(20, (100 - len(selected)) // 2)
+        for number, row in tide:
+            sources = normalized(row["s_f"]), normalized(row["s_l"])
+            if count >= pair_limit:
+                break
+            if any(text in blocked for text in sources) or sources[0] == sources[1]:
+                continue
+            for sense, field in (("figurative", "s_f"), ("literal", "s_l")):
+                key = f"tide:{number}"
+                selected.append(dict(id=f"{key}:{sense}", en=row[field], fr="", source="tide",
+                                     document=key, idiom=row["idiom"], sense=sense,
+                                     meaning=row["meaning"] if sense == "figurative" else "",
+                                     hits=[row["idiom"]]))
+            blocked.update(sources)
+            count += 1
+    write_rows(out / "diagnostic.jsonl", selected)
+    audit_ids = {row["id"] for row in inputs.values() if row["role"] == "audit"}
+    audit = [row for key, row in reviewed.items() if key in audit_ids]
+    figurative_hits = sum(row["sense"] == "figurative" for row in audit)
+    write_json(out / "audit.json", dict(audit_candidates=len(audit_ids), audited=len(audit),
+               audit_figurative=figurative_hits, audited_figurative_fraction=figurative_hits / len(audit) if audit else None,
+               reviewed=len(reviewed), confirmed_un=len(figurative), figurative_types=type_count,
+               tide_triggered=use_tide, tide_sha256=sha256(args.tide) if use_tide and args.tide else None,
+               selected=dict(Counter(row["source"] + ":" + row["sense"] for row in selected))))
+
+
+def validate_split(out, diagnostic):
+    dev, test = (read_rows(out / f"{name}.jsonl") for name in ("dev", "test"))
+    test += [row for row in diagnostic if row["source"] == "un"]
+    dev_docs = {row["document"] for row in dev}
+    test_docs = {row["document"] for row in test}
+    dev_text = {normalized(row["en"]) for row in dev}
+    if dev_docs & test_docs or dev_text & {normalized(row["en"]) for row in test}:
+        raise ValueError("Development and test overlap")
+    return dev_docs | test_docs
+
+
+def inference(args):
+    out = args.out
+    settings = json.loads((out / "memory-selection.json").read_text())
+    memory = Memory(out / settings["selected"]["file"])
+    general = read_rows(out / ("dev.jsonl" if args.smoke else "test.jsonl"))
+    diagnostic = [] if args.smoke or args.memory_only else read_rows(out / "diagnostic.jsonl")
+    validate_split(out, diagnostic)
+    groups = [("development" if args.smoke else "general", general[:5] if args.smoke else general),
+              ("diagnostic", diagnostic)]
+    if args.smoke:
+        candidate = next((row for row in general if row["hits"]), None)
+        if candidate is None:
+            candidate = dict(id="smoke:figurative", en="The council gave the proposal the green light.",
+                             hits=["give the green light"])
+        groups[0][1].append(candidate)
+    chat = Chat(args, out / "chat.sqlite") if not args.memory_only else None
+    marian = Marian(args.marian_revision) if chat else None
+    run_name = "smoke" if args.smoke else "memory-only" if args.memory_only else "test-run"
+    manifest = dict(backend=args.backend, memory_only=args.memory_only,
+                    marian=MARIAN, marian_revision=args.marian_revision, translator=TRANSLATOR,
+                    paraphraser=PARAPHRASER, translate_prompt=TRANSLATE, rewrite_prompt=REWRITE,
+                    local_models=chat.local_settings if chat and chat.local else None,
+                    providers={"translator": "OpenAI", "paraphraser": "DeepInfra"} if chat and not chat.local else None,
+                    temperature=0, max_chat_tokens=512, memory=settings["selected"],
+                    inputs={name: hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
+                            for name, rows in groups})
+    if chat and not args.smoke:
+        smoke = out / "smoke-report.json"
+        check = json.loads(smoke.read_text()) if smoke.exists() else {}
+        fingerprint = {key: value for key, value in manifest.items() if key != "inputs"}
+        if check.get("settings") != json.loads(json.dumps(fingerprint)) or not check.get("passed"):
+            raise ValueError("Run a successful smoke test with the same model and memory settings")
+    predictions, rewrites = [], {}
+    conditions = ("memory",) if args.memory_only else CONDITIONS
+    for group, rows in groups:
+        for row in rows:
+            input_id = row["id"]
+            if input_id not in rewrites:
+                try:
+                    text, sense = chat.rewrite(row) if chat else (row["en"], "unused")
+                    rewrites[input_id] = dict(id=input_id, text=text, sense=sense)
+                except Exception as error:
+                    rewrites[input_id] = dict(id=input_id, text=row["en"], sense="failed",
+                                              error=type(error).__name__)
+            rewritten = rewrites[input_id]["text"]
+            translated = {}
+            for condition in conditions:
+                start = time.perf_counter()
+                source = rewritten if condition.startswith("paraphrase_") else row["en"]
+                system = condition.removeprefix("paraphrase_")
+                match, error = None, None
+                try:
+                    if system == "memory":
+                        output, match = memory.translate(source)
+                        if not output:
+                            error = "retrieval_miss"
+                    elif (system, source) in translated:
+                        output = translated[system, source]
+                    else:
+                        output = marian.translate(source) if system == "marian" else chat.complete("translate", source)
+                        if not output:
+                            raise ValueError("Empty translation")
+                        translated[system, source] = output
+                except Exception as failure:
+                    output, error = "", type(failure).__name__
+                predictions.append(dict(id=input_id, group=group, condition=condition, output=output,
+                                        error=error, match=match, elapsed_ms=1000 * (time.perf_counter() - start)))
+    write_rows(out / f"{run_name}-predictions.jsonl", predictions)
+    write_rows(out / f"{run_name}-rewrites.jsonl", rewrites.values())
+    write_json(out / f"{run_name}-manifest.json", manifest)
+    if args.smoke:
+        passed = (bool(chat) and all(row["error"] in (None, "retrieval_miss") for row in predictions)
+                  and all(row["sense"] != "failed" for row in rewrites.values()))
+        write_json(out / "smoke-report.json",
+                   dict(passed=passed, settings={key: value for key, value in manifest.items() if key != "inputs"}))
+        if not passed:
+            raise RuntimeError("Smoke test failed. See smoke-predictions.jsonl and smoke-rewrites.jsonl")
+    memory.db.close()
+
+
+def review_packets(args):
+    out = args.out
+    inputs = {row["id"]: row for row in read_rows(out / "diagnostic.jsonl")}
+    mapping, items = [], []
+    for prediction in read_rows(out / "test-run-predictions.jsonl"):
+        if prediction["group"] != "diagnostic":
+            continue
+        row = inputs[prediction["id"]]
+        key = f"item-{len(items) + 1:04}"
+        mapping.append(dict(key=key, id=row["id"], condition=prediction["condition"]))
+        items.append(dict(key=key, en=row["en"], idiom=row["idiom"], meaning=row["meaning"],
+                          output=prediction["output"]))
+    order = list(range(len(items)))
+    random.Random(args.seed).shuffle(order)
+    for number, index in enumerate(order, 1):
+        items[index]["key"] = mapping[index]["key"] = f"item-{number:04}"
+    for reviewer in (1, 2):
+        random.Random(args.seed + reviewer).shuffle(items)
+        write_review(out / f"reviewer-{reviewer}.csv", items,
+                     ["key", "en", "idiom", "meaning", "output", "adequate", "literal_error", "notes"])
+    write_rows(out / "review-key.jsonl", mapping)
+
+
+def score(args):
+    from sacrebleu.metrics import BLEU, CHRF
+
+    out = args.out
+    general = {row["id"]: row["fr"] for row in read_rows(out / "test.jsonl")}
+    prefix = "memory-only" if args.memory_only else "test-run"
+    predictions = read_rows(out / f"{prefix}-predictions.jsonl")
+    metrics = {}
+    for condition in ("memory",) if args.memory_only else CONDITIONS:
+        rows = {row["id"]: row for row in predictions if row["group"] == "general"
+                and row["condition"] == condition}
+        if rows.keys() != general.keys() or not rows:
+            raise ValueError(f"Missing general test outputs for {condition}")
+        outputs = [rows[key]["output"] for key in general]
+        refs = [list(general.values())]
+        bleu, chrf = BLEU(), CHRF()
+        metrics[condition] = dict(bleu=bleu.corpus_score(outputs, refs).score,
+                                  chrf=chrf.corpus_score(outputs, refs).score,
+                                  bleu_signature=str(bleu.get_signature()), chrf_signature=str(chrf.get_signature()),
+                                  coverage=sum(bool(text) for text in outputs) / len(outputs),
+                                  failures=dict(Counter(row["error"] for row in rows.values() if row["error"])))
+    report = dict(general=metrics)
+    if args.reviews:
+        report["human"] = human_results(out, args.reviews)
+    write_json(out / f"{prefix}-results.json", report)
+    lines = ["# General UN translation", "", "| Condition | SacreBLEU | chrF | Coverage |",
+             "|---|---:|---:|---:|"]
+    for condition, row in metrics.items():
+        lines.append(f"| {condition} | {row['bleu']:.2f} | {row['chrf']:.2f} | {row['coverage']:.1%} |")
+    for group, systems in report.get("human", {}).items():
+        if group == "agreement":
+            continue
+        lines.extend(["", f"## {group}", "", "| Condition | Adequacy | Literalization |",
+                      "|---|---:|---:|"])
+        for condition, row in systems.items():
+            lines.append(f"| {condition} | {row['adequacy']:.1%} | {row['literal_error']:.1%} |")
+    (out / f"{prefix}-results.md").write_text("\n".join(lines) + "\n")
+
+
+def human_results(out, paths):
+    inputs = {row["id"]: row for row in read_rows(out / "diagnostic.jsonl")}
+    mapping = {row["key"]: row for row in read_rows(out / "review-key.jsonl")}
+    reviews = []
+    for path in paths:
+        ratings = {}
+        for row in read_review(path):
+            key = row["key"]
+            if key not in mapping or key in ratings or any(row[field] not in {"0", "1"} for field in ("adequate", "literal_error")):
+                raise ValueError(f"Invalid or incomplete rating for {key} in {path}")
+            ratings[key] = (int(row["adequate"]), int(row["literal_error"]))
+        if ratings.keys() != mapping.keys():
+            raise ValueError(f"Missing ratings in {path}")
+        reviews.append(ratings)
+    summary = {}
+    if not mapping:
+        return summary
+    agreement = {}
+    for index, label in enumerate(("adequate", "literal_error")):
+        observed = sum(reviews[0][key][index] == reviews[1][key][index] for key in mapping) / len(mapping)
+        left, right = (sum(ratings[key][index] for key in mapping) / len(mapping) for ratings in reviews)
+        expected = left * right + (1 - left) * (1 - right)
+        agreement[label] = dict(raw=observed, kappa=(observed - expected) / (1 - expected) if expected < 1 else None)
+    summary["agreement"] = agreement
+    grouped = {}
+    for key, item in mapping.items():
+        row = inputs[item["id"]]
+        group = row["source"] + ":" + row["sense"]
+        systems = grouped.setdefault(group, {})
+        systems.setdefault(item["condition"], {})[row["id"]] = tuple(
+            sum(ratings[key][i] for ratings in reviews) / len(reviews) for i in (0, 1))
+    for group, systems in grouped.items():
+        summary[group] = {
+            system: dict(n=len(rows), adequacy=sum(a for a, _ in rows.values()) / len(rows),
+                         literal_error=sum(b for _, b in rows.values()) / len(rows))
+            for system, rows in systems.items()
+        }
+        for direct in ("llm", "marian"):
+            before, after = systems[direct], systems[f"paraphrase_{direct}"]
+            if before.keys() != after.keys():
+                raise ValueError("Unpaired human judgments")
+            summary[group][f"{direct}_paired_delta"] = dict(
+                adequacy=sum(after[key][0] - before[key][0] for key in before) / len(before),
+                literal_error=sum(after[key][1] - before[key][1] for key in before) / len(before))
+    return summary
