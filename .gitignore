@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# UN Parallel Corpus (7.8 GB) - download locally, too large for git
+corpus/
