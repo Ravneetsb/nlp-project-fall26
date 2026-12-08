@@ -82,6 +82,9 @@ def main():
 
     command = commands.add_parser("review")
     command.add_argument("--seed", type=int, default=42)
+    command.add_argument("--standalone", action="store_true")
+    command.add_argument("--second-review-pairs", type=int,
+                         help="Create a shorter second review sheet from existing standalone TIDE packets")
     command.set_defaults(run=review_packets)
 
     command = commands.add_parser("score")
@@ -90,6 +93,7 @@ def main():
     mode.add_argument("--memory-only", action="store_true")
     mode.add_argument("--llm-only", action="store_true")
     mode.add_argument("--llm-few-shot", action="store_true", help="Compare few-shot and zero-shot System 4")
+    mode.add_argument("--standalone", action="store_true")
     command.set_defaults(run=score)
 
     args = cli.parse_args()

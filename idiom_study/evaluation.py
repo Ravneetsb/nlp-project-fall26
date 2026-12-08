@@ -288,15 +288,35 @@ def run_conditions(args):
 
 def review_packets(args):
     out = args.out
-    inputs = {row["id"]: row for row in read_rows(out / "diagnostic.jsonl")}
+    if args.second_review_pairs is not None:
+        if not args.standalone:
+            raise ValueError("Use --standalone with --second-review-pairs")
+        short_second_review(out, args.second_review_pairs, args.seed)
+        return
+    diagnostic = read_rows(out / "diagnostic.jsonl")
+    inputs = {row["id"]: row for row in diagnostic}
+    if not inputs:
+        raise ValueError("Freeze a nonempty diagnostic set before generating review sheets")
+    prefixes = ("memory-only", "llm-only") if args.standalone else ("test-run",)
+    conditions = ("memory", "llm") if args.standalone else CONDITIONS
+    diagnostic_hash = hashlib.sha256(json.dumps(diagnostic, sort_keys=True).encode()).hexdigest()
+    for prefix in prefixes:
+        manifest = json.loads((out / f"{prefix}-manifest.json").read_text())
+        if manifest["inputs"]["diagnostic"] != diagnostic_hash:
+            raise ValueError(f"Rerun {prefix} on the current frozen diagnostic set")
+    predictions = [
+        row for prefix in prefixes for row in read_rows(out / f"{prefix}-predictions.jsonl")
+        if row["group"] == "diagnostic"
+    ]
+    expected = {(key, condition) for key in inputs for condition in conditions}
+    if len(predictions) != len(expected) or {(p["id"], p["condition"]) for p in predictions} != expected:
+        raise ValueError("Expected one prediction per diagnostic input and condition")
     mapping, items = [], []
-    for prediction in read_rows(out / "test-run-predictions.jsonl"):
-        if prediction["group"] != "diagnostic":
-            continue
+    for prediction in predictions:
         row = inputs[prediction["id"]]
         key = f"item-{len(items) + 1:04}"
         mapping.append(dict(key=key, id=row["id"], condition=prediction["condition"]))
-        items.append(dict(key=key, en=row["en"], idiom=row["idiom"], meaning=row["meaning"],
+        items.append(dict(key=key, en=row["en"], idiom=row["idiom"], sense=row["sense"], meaning=row["meaning"],
                           output=prediction["output"]))
     order = list(range(len(items)))
     random.Random(args.seed).shuffle(order)
@@ -305,8 +325,35 @@ def review_packets(args):
     for reviewer in (1, 2):
         random.Random(args.seed + reviewer).shuffle(items)
         write_review(out / f"reviewer-{reviewer}.csv", items,
-                     ["key", "en", "idiom", "meaning", "output", "adequate", "literal_error", "notes"])
+                     ["key", "en", "idiom", "sense", "meaning", "output", "adequate",
+                      "literal_error", "appropriate_french_idiom", "notes"])
     write_rows(out / "review-key.jsonl", mapping)
+
+
+def short_second_review(out, pair_count, seed):
+    inputs = {row["id"]: row for row in read_rows(out / "diagnostic.jsonl")}
+    mapping = read_rows(out / "review-key.jsonl")
+    sheet = read_review(out / "reviewer-2.csv")
+    pairs = {}
+    for item in mapping:
+        row = inputs[item["id"]]
+        if row["source"] == "tide":
+            pairs.setdefault(row["document"], []).append(item)
+    expected = {(sense, system) for sense in ("figurative", "literal") for system in ("memory", "llm")}
+    complete = sorted(document for document, items in pairs.items()
+                      if len(items) == len(expected)
+                      and {(inputs[item["id"]]["sense"], item["condition"]) for item in items} == expected)
+    if not 0 < pair_count <= len(complete):
+        raise ValueError(f"Choose between 1 and {len(complete)} complete TIDE pairs")
+    selected = random.Random(seed).sample(complete, pair_count)
+    keys = {item["key"] for document in selected for item in pairs[document]}
+    subset = [row for row in sheet if row["key"] in keys]
+    if len(subset) != len(keys) or {row["key"] for row in subset} != keys:
+        raise ValueError("The second review sheet does not match the review key")
+    path = out / "reviewer-2-short.csv"
+    if path.exists():
+        raise FileExistsError(f"Preserve or rename the existing review sheet before regenerating: {path}")
+    write_review(path, subset, list(subset[0]))
 
 
 def token_f1(outputs, references):
@@ -337,6 +384,11 @@ def translation_metrics(rows, references):
 
 def score(args):
     out = args.out
+    if args.standalone:
+        if not args.reviews:
+            raise ValueError("Supply both completed review sheets with --reviews")
+        write_json(out / "standalone-idiom-results.json", human_results(out, args.reviews, standalone=True))
+        return
     test = read_rows(out / "test.jsonl")
     general = {row["id"]: row["fr"] for row in test}
     prefix, conditions = run_conditions(args)
@@ -378,43 +430,67 @@ def score(args):
     (out / f"{prefix}-results.md").write_text("\n".join(lines) + "\n")
 
 
-def human_results(out, paths):
+def human_results(out, paths, standalone=False):
     inputs = {row["id"]: row for row in read_rows(out / "diagnostic.jsonl")}
     mapping = {row["key"]: row for row in read_rows(out / "review-key.jsonl")}
+    labels = ("adequate", "literal_error", "appropriate_french_idiom") if standalone else ("adequate", "literal_error")
+    if standalone and {item["condition"] for item in mapping.values()} != {"memory", "llm"}:
+        raise ValueError("Generate the review sheets with review --standalone")
     reviews = []
-    for path in paths:
+    for index, path in enumerate(paths):
         ratings = {}
         for row in read_review(path):
             key = row["key"]
-            if key not in mapping or key in ratings or any(row[field] not in {"0", "1"} for field in ("adequate", "literal_error")):
+            if key not in mapping or key in ratings or any(row.get(field) not in {"0", "1"} for field in labels):
                 raise ValueError(f"Invalid or incomplete rating for {key} in {path}")
-            ratings[key] = (int(row["adequate"]), int(row["literal_error"]))
-        if ratings.keys() != mapping.keys():
+            ratings[key] = tuple(int(row[field]) for field in labels)
+        if (not standalone or index == 0) and ratings.keys() != mapping.keys():
             raise ValueError(f"Missing ratings in {path}")
+        if not ratings and mapping:
+            raise ValueError(f"No ratings in {path}")
         reviews.append(ratings)
     summary = {}
     if not mapping:
         return summary
+    overlap = reviews[0].keys() & reviews[1].keys()
+    full_review = len(overlap) == len(mapping)
     agreement = {}
-    for index, label in enumerate(("adequate", "literal_error")):
-        observed = sum(reviews[0][key][index] == reviews[1][key][index] for key in mapping) / len(mapping)
-        left, right = (sum(ratings[key][index] for key in mapping) / len(mapping) for ratings in reviews)
+    for index, label in enumerate(labels):
+        observed = sum(reviews[0][key][index] == reviews[1][key][index] for key in overlap) / len(overlap)
+        left, right = (sum(ratings[key][index] for key in overlap) / len(overlap) for ratings in reviews)
         expected = left * right + (1 - left) * (1 - right)
         agreement[label] = dict(raw=observed, kappa=(observed - expected) / (1 - expected) if expected < 1 else None)
     summary["agreement"] = agreement
+    if standalone:
+        summary["review_counts"] = dict(reviewer_1=len(reviews[0]), reviewer_2=len(reviews[1]),
+                                        overlap=len(overlap),
+                                        system_scores_use="both_reviewers" if full_review else "reviewer_1")
+    scoring_reviews = reviews if full_review else reviews[:1]
     grouped = {}
     for key, item in mapping.items():
         row = inputs[item["id"]]
         group = row["source"] + ":" + row["sense"]
         systems = grouped.setdefault(group, {})
         systems.setdefault(item["condition"], {})[row["id"]] = tuple(
-            sum(ratings[key][i] for ratings in reviews) / len(reviews) for i in (0, 1))
+            sum(ratings[key][i] for ratings in scoring_reviews) / len(scoring_reviews) for i in range(len(labels)))
     for group, systems in grouped.items():
         summary[group] = {
-            system: dict(n=len(rows), adequacy=sum(a for a, _ in rows.values()) / len(rows),
-                         literal_error=sum(b for _, b in rows.values()) / len(rows))
+            system: dict(n=len(rows), **{
+                "adequacy" if label == "adequate" else label: sum(row[i] for row in rows.values()) / len(rows)
+                for i, label in enumerate(labels)
+            })
             for system, rows in systems.items()
         }
+        if standalone:
+            before, after = systems["memory"], systems["llm"]
+            if before.keys() != after.keys():
+                raise ValueError("Unpaired human judgments")
+            summary[group]["llm_minus_memory"] = {
+                "adequacy" if label == "adequate" else label:
+                    sum(after[key][i] - before[key][i] for key in before) / len(before)
+                for i, label in enumerate(labels)
+            }
+            continue
         for direct in ("llm", "marian"):
             before, after = systems[direct], systems[f"paraphrase_{direct}"]
             if before.keys() != after.keys():
