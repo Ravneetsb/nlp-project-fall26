@@ -5,9 +5,11 @@ import random
 import time
 from collections import Counter
 from contextlib import closing
+from urllib.error import HTTPError
 
 from .corpus import normalized, read_review, read_rows, sha256, write_json, write_review, write_rows
 from .systems import CONDITIONS, MARIAN, PARAPHRASER, REWRITE, TRANSLATE, TRANSLATOR, Chat, Marian, Memory
+from .systems import DIRECT_BUDGET_USD, DIRECT_PRICE_CEILING, DIRECT_PROVIDER
 
 
 def freeze(args):
@@ -148,51 +150,91 @@ def compare_memory_ngrams(args):
     write_json(out / "memory-ngrams-results.json", report)
 
 
+def few_shot_examples(development, diagnostic):
+    excluded = {normalized(row["en"]) for row in [*development[:5], *diagnostic]}
+    docs = {row["document"] for row in development[:5]}
+    examples = []
+    candidates = sorted(development[5:], key=lambda row: hashlib.sha256(row["id"].encode()).digest())
+    for row in candidates:
+        english = normalized(row["en"])
+        if (english in excluded or row["document"] in docs or not row["fr"].strip()
+                or not 5 <= len(english.split()) <= 40):
+            continue
+        examples.append({key: row[key] for key in ("id", "en", "fr")})
+        docs.add(row["document"])
+        excluded.add(english)
+        if len(examples) == 3:
+            return examples
+    raise ValueError("The development split needs three eligible examples outside the smoke inputs")
+
+
 def inference(args):
     out = args.out
-    settings = json.loads((out / "memory-selection.json").read_text())
-    memory = Memory(out / settings["selected"]["file"])
+    prefix, conditions = run_conditions(args)
+    memory_settings = None
+    memory = None
+    if "memory" in conditions:
+        settings = json.loads((out / "memory-selection.json").read_text())
+        memory_settings = settings["selected"]
+        memory = Memory(out / memory_settings["file"])
     general = read_rows(out / ("dev.jsonl" if args.smoke else "test.jsonl"))
-    diagnostic = [] if args.smoke or args.memory_only else read_rows(out / "diagnostic.jsonl")
-    validate_split(out, diagnostic)
+    diagnostic_path = out / "diagnostic.jsonl"
+    few_shot = getattr(args, "llm_few_shot", False)
+    if few_shot and args.backend != "openrouter":
+        raise ValueError("Use the OpenRouter backend for comparison with the zero-shot System 4 run")
+    diagnostic = []
+    if (few_shot or not args.smoke) and (diagnostic_path.exists() or prefix == "test-run"):
+        diagnostic = read_rows(diagnostic_path)
+    validate_split(out, diagnostic if few_shot or not args.smoke else [])
+    examples = few_shot_examples(read_rows(out / "dev.jsonl"), diagnostic) if few_shot else []
+    if args.smoke:
+        diagnostic = []
     groups = [("development" if args.smoke else "general", general[:5] if args.smoke else general),
               ("diagnostic", diagnostic)]
-    if args.smoke:
+    if args.smoke and prefix == "test-run":
         candidate = next((row for row in general if row["hits"]), None)
         if candidate is None:
             candidate = dict(id="smoke:figurative", en="The council gave the proposal the green light.",
                              hits=["give the green light"])
         groups[0][1].append(candidate)
-    chat = Chat(args, out / "chat.sqlite") if not args.memory_only else None
-    marian = Marian(args.marian_revision) if chat else None
-    run_name = "smoke" if args.smoke else "memory-only" if args.memory_only else "test-run"
+    chat = Chat(args, out / "chat.sqlite") if "llm" in conditions or few_shot else None
+    marian = Marian(args.marian_revision) if "marian" in conditions else None
+    smoke_name = "smoke" if prefix == "test-run" else f"{prefix}-smoke"
+    run_name = smoke_name if args.smoke else prefix
     manifest = dict(backend=args.backend, memory_only=args.memory_only,
-                    marian=MARIAN, marian_revision=args.marian_revision, translator=TRANSLATOR,
-                    paraphraser=PARAPHRASER, translate_prompt=TRANSLATE, rewrite_prompt=REWRITE,
+                    conditions=conditions, marian=MARIAN if marian else None,
+                    marian_revision=args.marian_revision if marian else None,
+                    translator=TRANSLATOR if chat else None,
+                    paraphraser=PARAPHRASER if marian else None,
+                    translate_prompt=TRANSLATE if chat else None, rewrite_prompt=REWRITE if marian else None,
                     local_models=chat.local_settings if chat and chat.local else None,
-                    providers={"translator": "OpenAI", "paraphraser": "DeepInfra"} if chat and not chat.local else None,
-                    temperature=0, max_chat_tokens=512, memory=settings["selected"],
+                    providers=({"translator": "OpenAI", "paraphraser": "DeepInfra"} if marian
+                               else {"translator": DIRECT_PROVIDER}) if chat and not chat.local else None,
+                    price_ceiling=DIRECT_PRICE_CEILING if chat and chat.direct_run else None,
+                    budget_usd=DIRECT_BUDGET_USD if chat and chat.direct_run else None,
+                    temperature=0, max_chat_tokens=512, memory=memory_settings,
                     inputs={name: hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
                             for name, rows in groups})
+    if few_shot:
+        manifest["examples"] = examples
     if chat and not args.smoke:
-        smoke = out / "smoke-report.json"
+        smoke = out / f"{smoke_name}-report.json"
         check = json.loads(smoke.read_text()) if smoke.exists() else {}
         fingerprint = {key: value for key, value in manifest.items() if key != "inputs"}
         if check.get("settings") != json.loads(json.dumps(fingerprint)) or not check.get("passed"):
-            raise ValueError("Run a successful smoke test with the same model and memory settings")
+            raise ValueError("Run a successful smoke test with the same inference settings")
     predictions, rewrites = [], {}
-    conditions = ("memory",) if args.memory_only else CONDITIONS
     for group, rows in groups:
         for row in rows:
             input_id = row["id"]
-            if input_id not in rewrites:
+            if marian and input_id not in rewrites:
                 try:
                     text, sense = chat.rewrite(row) if chat else (row["en"], "unused")
                     rewrites[input_id] = dict(id=input_id, text=text, sense=sense)
                 except Exception as error:
                     rewrites[input_id] = dict(id=input_id, text=row["en"], sense="failed",
                                               error=type(error).__name__)
-            rewritten = rewrites[input_id]["text"]
+            rewritten = rewrites[input_id]["text"] if marian else row["en"]
             translated = {}
             for condition in conditions:
                 start = time.perf_counter()
@@ -207,25 +249,41 @@ def inference(args):
                     elif (system, source) in translated:
                         output = translated[system, source]
                     else:
-                        output = marian.translate(source) if system == "marian" else chat.complete("translate", source)
+                        output = marian.translate(source) if system == "marian" else chat.complete(
+                            "translate", source, examples=examples
+                        )
                         if not output:
                             raise ValueError("Empty translation")
                         translated[system, source] = output
+                except HTTPError as failure:
+                    output, error = "", f"HTTP {failure.code}"
                 except Exception as failure:
                     output, error = "", type(failure).__name__
                 predictions.append(dict(id=input_id, group=group, condition=condition, output=output,
                                         error=error, match=match, elapsed_ms=1000 * (time.perf_counter() - start)))
     write_rows(out / f"{run_name}-predictions.jsonl", predictions)
     write_rows(out / f"{run_name}-rewrites.jsonl", rewrites.values())
-    write_json(out / f"{run_name}-manifest.json", manifest)
+    spending = {"spend": chat.direct_spend()} if chat and chat.direct_run else {}
+    write_json(out / f"{run_name}-manifest.json", manifest | spending)
     if args.smoke:
         passed = (bool(chat) and all(row["error"] in (None, "retrieval_miss") for row in predictions)
                   and all(row["sense"] != "failed" for row in rewrites.values()))
-        write_json(out / "smoke-report.json",
+        write_json(out / f"{smoke_name}-report.json",
                    dict(passed=passed, settings={key: value for key, value in manifest.items() if key != "inputs"}))
         if not passed:
-            raise RuntimeError("Smoke test failed. See smoke-predictions.jsonl and smoke-rewrites.jsonl")
-    memory.db.close()
+            raise RuntimeError(f"Smoke test failed. See {smoke_name}-predictions.jsonl")
+    if memory:
+        memory.db.close()
+
+
+def run_conditions(args):
+    if args.memory_only:
+        return "memory-only", ("memory",)
+    if args.llm_only:
+        return "llm-only", ("llm",)
+    if getattr(args, "llm_few_shot", False):
+        return "llm-few-shot", ("llm_few_shot",)
+    return "test-run", CONDITIONS
 
 
 def review_packets(args):
@@ -279,12 +337,24 @@ def translation_metrics(rows, references):
 
 def score(args):
     out = args.out
-    general = {row["id"]: row["fr"] for row in read_rows(out / "test.jsonl")}
-    prefix = "memory-only" if args.memory_only else "test-run"
-    predictions = read_rows(out / f"{prefix}-predictions.jsonl")
+    test = read_rows(out / "test.jsonl")
+    general = {row["id"]: row["fr"] for row in test}
+    prefix, conditions = run_conditions(args)
+    runs = {condition: prefix for condition in conditions}
+    if getattr(args, "llm_few_shot", False):
+        few = json.loads((out / "llm-few-shot-manifest.json").read_text())
+        zero = json.loads((out / "llm-only-manifest.json").read_text())
+        paired_keys = ("backend", "translator", "translate_prompt", "providers", "temperature", "max_chat_tokens", "inputs")
+        if any(few[key] != zero[key] for key in paired_keys):
+            raise ValueError("System 4 runs must use the same model, prompt, settings, and evaluation inputs")
+        test_hash = hashlib.sha256(json.dumps(test, sort_keys=True).encode()).hexdigest()
+        if few["inputs"]["general"] != test_hash:
+            raise ValueError("System 4 predictions must match the current frozen UN test set")
+        runs = {"llm": "llm-only"} | runs
+    predictions = {run: read_rows(out / f"{run}-predictions.jsonl") for run in dict.fromkeys(runs.values())}
     metrics = {}
-    for condition in ("memory",) if args.memory_only else CONDITIONS:
-        rows = {row["id"]: row for row in predictions if row["group"] == "general"
+    for condition, run in runs.items():
+        rows = {row["id"]: row for row in predictions[run] if row["group"] == "general"
                 and row["condition"] == condition}
         if rows.keys() != general.keys() or not rows:
             raise ValueError(f"Missing general test outputs for {condition}")

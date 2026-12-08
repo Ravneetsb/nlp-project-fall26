@@ -74,7 +74,10 @@ def main():
     command.add_argument("--local-rewriter-model", default="qwen2.5-1.5b-instruct-q4_k_m")
     command.add_argument("--marian-revision", default="dd7f6540a7a48a7f4db59e5c0b9c42c8eea67f18")
     command.add_argument("--smoke", action="store_true")
-    command.add_argument("--memory-only", action="store_true")
+    mode = command.add_mutually_exclusive_group()
+    mode.add_argument("--memory-only", action="store_true")
+    mode.add_argument("--llm-only", action="store_true")
+    mode.add_argument("--llm-few-shot", action="store_true", help="Run System 4 with three development examples")
     command.set_defaults(run=inference)
 
     command = commands.add_parser("review")
@@ -83,7 +86,10 @@ def main():
 
     command = commands.add_parser("score")
     command.add_argument("--reviews", type=Path, nargs=2)
-    command.add_argument("--memory-only", action="store_true")
+    mode = command.add_mutually_exclusive_group()
+    mode.add_argument("--memory-only", action="store_true")
+    mode.add_argument("--llm-only", action="store_true")
+    mode.add_argument("--llm-few-shot", action="store_true", help="Compare few-shot and zero-shot System 4")
     command.set_defaults(run=score)
 
     args = cli.parse_args()

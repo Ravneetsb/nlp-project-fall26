@@ -12,6 +12,9 @@ from .corpus import normalized, read_rows, write_json
 
 MARIAN = "Helsinki-NLP/opus-mt-en-fr"
 TRANSLATOR = "openai/gpt-4.1-mini"
+DIRECT_PROVIDER = "azure"
+DIRECT_PRICE_CEILING = {"prompt": 1, "completion": 2, "request": 0}
+DIRECT_BUDGET_USD = 5
 PARAPHRASER = "mistralai/mistral-small-3.2-24b-instruct"
 CONDITIONS = ("marian", "memory", "llm", "paraphrase_marian", "paraphrase_llm")
 TRANSLATE = "Translate the English into fluent French. Preserve meaning and register. Return only the French translation."
@@ -120,6 +123,7 @@ def build_memory(args):
 class Chat:
     def __init__(self, args, cache):
         self.local = args.backend == "local"
+        self.direct_run = (args.llm_only or getattr(args, "llm_few_shot", False)) and not self.local
         self.cache = sqlite3.connect(cache)
         self.cache.execute("CREATE TABLE IF NOT EXISTS chat(key TEXT PRIMARY KEY, content TEXT)")
         self.url = "https://openrouter.ai/api/v1"
@@ -131,6 +135,10 @@ class Chat:
         if not self.local:
             if not self.key:
                 raise ValueError("Set OPENROUTER_API_KEY or select --backend local")
+        if self.direct_run:
+            self.cache.execute("""CREATE TABLE IF NOT EXISTS direct_requests
+                                 (reserved INTEGER NOT NULL, cost REAL)""")
+        elif not self.local:
             metadata = self.request(self.url + "/key")["data"]
             limit = metadata.get("limit")
             if limit is None or not 0 < float(limit) <= 5 or metadata.get("limit_reset"):
@@ -142,9 +150,17 @@ class Chat:
             headers["Authorization"] = f"Bearer {self.key}"
         data = None if payload is None else json.dumps(payload).encode()
         for attempt in range(3):
+            reservation = self.reserve_direct_request(data, payload["max_tokens"]) if self.direct_run and payload else None
             try:
                 with urlopen(Request(url, data, headers), timeout=90) as response:
-                    return json.load(response)
+                    result = json.load(response)
+                    if reservation is not None:
+                        cost = (result.get("usage") or {}).get("cost")
+                        if isinstance(cost, (float, int)):
+                            with self.cache:
+                                self.cache.execute("UPDATE direct_requests SET cost=? WHERE rowid=?",
+                                                   (cost, reservation))
+                    return result
             except HTTPError as error:
                 if attempt == 2 or error.code not in (429, 500, 502, 503, 504):
                     raise
@@ -153,17 +169,43 @@ class Chat:
                     raise
             time.sleep(2 ** attempt)
 
-    def complete(self, operation, text):
+    def reserve_direct_request(self, data, max_tokens):
+        prompt_limit = len(data) + 256
+        reserved = 1000 * (prompt_limit * DIRECT_PRICE_CEILING["prompt"]
+                           + max_tokens * DIRECT_PRICE_CEILING["completion"])
+        with self.cache:
+            result = self.cache.execute(
+                """INSERT INTO direct_requests(reserved)
+                   SELECT ? WHERE (SELECT coalesce(sum(reserved), 0) FROM direct_requests) + ? <= ?""",
+                (reserved, reserved, DIRECT_BUDGET_USD * 10**9),
+            )
+            if not result.rowcount:
+                raise ValueError("Standalone OpenRouter run reached its $5 request budget")
+            return result.lastrowid
+
+    def direct_spend(self):
+        reserved, cost, attempts = self.cache.execute(
+            "SELECT coalesce(sum(reserved), 0), sum(cost), count(*) FROM direct_requests"
+        ).fetchone()
+        return dict(reserved_usd=reserved / 10**9, reported_usd=cost, attempts=attempts)
+
+    def complete(self, operation, text, *, examples=()):
         rewrite = operation == "rewrite"
         model, provider = (PARAPHRASER, "DeepInfra") if rewrite else (TRANSLATOR, "OpenAI")
         url = self.url
         if self.local:
             url, model = self.local_settings[rewrite]
-        payload = dict(model=model, temperature=0, max_tokens=512,
-                       messages=[dict(role="system", content=REWRITE if rewrite else TRANSLATE),
-                                 dict(role="user", content=text)])
+        messages = [dict(role="system", content=REWRITE if rewrite else TRANSLATE)]
+        for example in examples:
+            messages.extend((dict(role="user", content=example["en"]),
+                             dict(role="assistant", content=example["fr"])))
+        messages.append(dict(role="user", content=text))
+        payload = dict(model=model, temperature=0, max_tokens=512, messages=messages)
         if not self.local:
             payload["provider"] = {"order": [provider], "allow_fallbacks": False}
+        if self.direct_run:
+            payload["provider"] = {"only": [DIRECT_PROVIDER], "allow_fallbacks": False,
+                                   "max_price": DIRECT_PRICE_CEILING}
         key = hashlib.sha256(json.dumps([url, payload], sort_keys=True).encode()).hexdigest()
         cached = self.cache.execute("SELECT content FROM chat WHERE key=?", (key,)).fetchone()
         if cached:
