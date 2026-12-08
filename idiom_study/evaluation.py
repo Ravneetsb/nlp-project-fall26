@@ -199,9 +199,33 @@ def review_packets(args):
     write_rows(out / "review-key.jsonl", mapping)
 
 
-def score(args):
+def token_f1(outputs, references):
+    from sacrebleu.tokenizers.tokenizer_13a import Tokenizer13a
+
+    tokenize = Tokenizer13a()
+    matched = total = 0
+    for output, reference in zip(outputs, references, strict=True):
+        predicted = Counter(tokenize(output).split())
+        expected = Counter(tokenize(reference).split())
+        matched += (predicted & expected).total()
+        total += predicted.total() + expected.total()
+    return 200 * matched / total if total else 0.0
+
+
+def translation_metrics(rows, references):
     from sacrebleu.metrics import BLEU, CHRF
 
+    outputs = [row["output"] for row in rows]
+    bleu, chrf = BLEU(), CHRF()
+    return dict(bleu=bleu.corpus_score(outputs, [references]).score,
+                chrf=chrf.corpus_score(outputs, [references]).score,
+                token_f1=token_f1(outputs, references),
+                bleu_signature=str(bleu.get_signature()), chrf_signature=str(chrf.get_signature()),
+                coverage=sum(bool(text) for text in outputs) / len(outputs),
+                failures=dict(Counter(row["error"] for row in rows if row["error"])))
+
+
+def score(args):
     out = args.out
     general = {row["id"]: row["fr"] for row in read_rows(out / "test.jsonl")}
     prefix = "memory-only" if args.memory_only else "test-run"
@@ -212,22 +236,16 @@ def score(args):
                 and row["condition"] == condition}
         if rows.keys() != general.keys() or not rows:
             raise ValueError(f"Missing general test outputs for {condition}")
-        outputs = [rows[key]["output"] for key in general]
-        refs = [list(general.values())]
-        bleu, chrf = BLEU(), CHRF()
-        metrics[condition] = dict(bleu=bleu.corpus_score(outputs, refs).score,
-                                  chrf=chrf.corpus_score(outputs, refs).score,
-                                  bleu_signature=str(bleu.get_signature()), chrf_signature=str(chrf.get_signature()),
-                                  coverage=sum(bool(text) for text in outputs) / len(outputs),
-                                  failures=dict(Counter(row["error"] for row in rows.values() if row["error"])))
+        metrics[condition] = translation_metrics([rows[key] for key in general], list(general.values()))
     report = dict(general=metrics)
     if args.reviews:
         report["human"] = human_results(out, args.reviews)
     write_json(out / f"{prefix}-results.json", report)
-    lines = ["# General UN translation", "", "| Condition | SacreBLEU | chrF | Coverage |",
-             "|---|---:|---:|---:|"]
+    lines = ["# General UN translation", "", "| Condition | SacreBLEU | chrF | Token F1 | Coverage |",
+             "|---|---:|---:|---:|---:|"]
     for condition, row in metrics.items():
-        lines.append(f"| {condition} | {row['bleu']:.2f} | {row['chrf']:.2f} | {row['coverage']:.1%} |")
+        lines.append(f"| {condition} | {row['bleu']:.2f} | {row['chrf']:.2f} | "
+                     f"{row['token_f1']:.2f} | {row['coverage']:.1%} |")
     for group, systems in report.get("human", {}).items():
         if group == "agreement":
             continue
