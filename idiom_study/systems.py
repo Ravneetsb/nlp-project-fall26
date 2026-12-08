@@ -23,8 +23,11 @@ REWRITE = ("The user sends JSON containing English text and candidate idiom name
 
 
 class Memory:
-    def __init__(self, path):
-        self.db = sqlite3.connect(path)
+    def __init__(self, path, *, read_only=False):
+        if read_only:
+            self.db = sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True)
+        else:
+            self.db = sqlite3.connect(path)
 
     def build(self, out, limit, seed):
         excluded = {normalized(row["en"]) for name in ("dev", "test", "candidates")
@@ -50,22 +53,32 @@ class Memory:
         self.db.commit()
         return self.db.execute("SELECT count(*) FROM pairs").fetchone()[0]
 
-    def translate(self, text):
-        terms = sorted({word for word in normalized(text).split() if len(word) > 2})
+    def translate(self, text, *, max_ngram=1):
+        source = normalized(text)
+        tokens = source.split()
+        terms = sorted({word for word in tokens if len(word) > 2})
         if not terms:
             return "", None
         placeholders = ",".join("?" for _ in terms)
-        distinctive = self.db.execute(
+        distinctive = [term for (term,) in self.db.execute(
             f"SELECT term FROM vocabulary WHERE term IN ({placeholders}) ORDER BY doc, term LIMIT 6",
             terms,
-        )
-        query = " OR ".join(f'"{term}"' for term, in distinctive)
-        if not query:
+        )]
+        if not distinctive:
             return "", None
+        anchors = set(distinctive)
+        for width in range(2, max_ngram + 1):
+            phrases = {}
+            for start in range(len(tokens) - width + 1):
+                window = tokens[start:start + width]
+                if anchors.intersection(window):
+                    phrases[" ".join(window)] = None
+            distinctive.extend(phrases)
+        query = " OR ".join(f'"{term}"' for term in distinctive)
         result = self.db.execute(
             """SELECT pairs.fr, pairs.id FROM search JOIN pairs ON pairs.rowid = search.rowid
                WHERE search MATCH ? AND pairs.en != ? ORDER BY bm25(search), search.rowid LIMIT 1""",
-            (query, normalized(text)),
+            (query, source),
         ).fetchone()
         return result if result else ("", None)
 

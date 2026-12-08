@@ -4,7 +4,7 @@ from collections import Counter
 from pathlib import Path
 
 from .corpus import normalized, prepare, sha256
-from .evaluation import freeze, inference, review_packets, score
+from .evaluation import compare_memory_ngrams, freeze, inference, review_packets, score
 from .systems import build_memory
 
 
@@ -56,6 +56,9 @@ def main():
 
     command = commands.add_parser("memory")
     command.set_defaults(run=build_memory)
+
+    command = commands.add_parser("memory-ngrams", help="Compare phrase queries with single-word BM25")
+    command.set_defaults(run=compare_memory_ngrams)
 
     command = commands.add_parser("freeze")
     command.add_argument("labels", type=Path)

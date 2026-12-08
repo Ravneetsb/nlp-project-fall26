@@ -4,6 +4,7 @@ import json
 import random
 import time
 from collections import Counter
+from contextlib import closing
 
 from .corpus import normalized, read_review, read_rows, sha256, write_json, write_review, write_rows
 from .systems import CONDITIONS, MARIAN, PARAPHRASER, REWRITE, TRANSLATE, TRANSLATOR, Chat, Marian, Memory
@@ -94,6 +95,57 @@ def validate_split(out, diagnostic):
     if dev_docs & test_docs or dev_text & {normalized(row["en"]) for row in test}:
         raise ValueError("Development and test overlap")
     return dev_docs | test_docs
+
+
+def memory_predictions(memory, inputs, group, max_ngram):
+    predictions = []
+    for row in inputs:
+        start = time.perf_counter()
+        output, match = memory.translate(row["en"], max_ngram=max_ngram)
+        predictions.append(dict(id=row["id"], group=group, max_ngram=max_ngram,
+                                output=output, match=match,
+                                error=None if match is not None else "retrieval_miss",
+                                elapsed_ms=1000 * (time.perf_counter() - start)))
+    return predictions
+
+
+def compare_memory_ngrams(args):
+    out = args.out
+    settings = json.loads((out / "memory-selection.json").read_text())["selected"]
+    dev = read_rows(out / "dev.jsonl")
+    test = read_rows(out / "test.jsonl")
+    if not dev or not test:
+        raise ValueError("N-gram comparison requires nonempty development and test sets")
+    diagnostic_path = out / "diagnostic.jsonl"
+    diagnostic = read_rows(diagnostic_path) if diagnostic_path.exists() else []
+    validate_split(out, diagnostic)
+
+    report = dict(memory=settings, development={}, general={},
+                  counts=dict(development=len(dev), general=len(test), diagnostic=len(diagnostic)))
+    predictions = []
+    diagnostic_predictions = []
+    widths = (1, 2, 3, 4)
+    memory = Memory(out / settings["file"], read_only=True)
+    with closing(memory.db):
+        for group, inputs in (("development", dev), ("general", test)):
+            references = [row["fr"] for row in inputs]
+            for max_ngram in widths:
+                rows = memory_predictions(memory, inputs, group, max_ngram)
+                predictions.extend(rows)
+                metrics = translation_metrics(rows, references)
+                metrics["lookup_ms"] = sum(row["elapsed_ms"] for row in rows) / len(rows)
+                report[group][max_ngram] = metrics
+            if group == "development":
+                report["selected_max_ngram"] = max(
+                    widths[1:], key=lambda width: (report[group][width]["chrf"], -width)
+                )
+
+        for max_ngram in widths:
+            diagnostic_predictions.extend(memory_predictions(memory, diagnostic, "diagnostic", max_ngram))
+
+    write_rows(out / "memory-ngrams-predictions.jsonl", predictions)
+    write_rows(out / "memory-ngrams-diagnostic.jsonl", diagnostic_predictions)
+    write_json(out / "memory-ngrams-results.json", report)
 
 
 def inference(args):
