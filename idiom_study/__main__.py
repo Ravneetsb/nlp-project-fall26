@@ -3,6 +3,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
+from .amr import translate_amr
 from .corpus import normalized, prepare, sha256
 from .evaluation import compare_memory_ngrams, freeze, inference, review_packets, score
 from .systems import build_memory
@@ -59,6 +60,14 @@ def main():
 
     command = commands.add_parser("memory-ngrams", help="Compare phrase queries with single-word BM25")
     command.set_defaults(run=compare_memory_ngrams)
+
+    command = commands.add_parser("amr-translate", help="Translate English to French through an AMR graph")
+    command.add_argument("--models-dir", type=Path, default=Path("data/models/amr"))
+    amr_mode = command.add_mutually_exclusive_group()
+    amr_mode.add_argument("--smoke", action="store_true")
+    amr_mode.add_argument("--sense-csv", type=Path, help="Compare plain and sense-guided AMR on a labeled CSV")
+    command.add_argument("--references", type=Path, help="French reference CSV for the sense experiment")
+    command.set_defaults(run=translate_amr)
 
     command = commands.add_parser("freeze")
     command.add_argument("labels", type=Path)
