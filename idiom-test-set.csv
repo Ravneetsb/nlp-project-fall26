@@ -1,41 +1,21 @@
 id,bucket,source,idiom,count_in_idioms_tsv,sense,en,meaning
 1:with-a-view-to:figurative,1_most_common,written,with a view to,4949,figurative,The council revised the budget with a view to cutting costs next year.,"With the intention of, with the goal of (followed by a noun or a gerund)."
-1:with-a-view-to:literal,1_most_common,written,with a view to,4949,literal,We booked a hotel room with a view to the harbour.,
 1:look-forward-to:figurative,1_most_common,written,look forward to,881,figurative,I really look forward to seeing my grandparents this summer.,"To anticipate , expect , or wait for, especially with a feeling of approval or pleasure ; to be excited or eager to."
-1:look-forward-to:literal,1_most_common,written,look forward to,881,literal,"When you drive, always look forward to the road ahead, not at your phone.",
 1:on-the-other-hand:figurative,1_most_common,written,on the other hand,823,figurative,"The job pays well; on the other hand, the hours are very long.",From another point of view.
-1:on-the-other-hand:literal,1_most_common,written,on the other hand,823,literal,She wore a ring on one hand and a watch on the other hand.,
 1:in-the-wake-of:figurative,1_most_common,written,in the wake of,164,figurative,Prices rose sharply in the wake of the storm.,"Following (idiomatic) As a result of, because of"
-1:in-the-wake-of:literal,1_most_common,written,in the wake of,164,literal,The small boat rocked in the wake of the passing ferry.,
 1:along-the-lines:figurative,1_most_common,written,along the lines,157,figurative,We need a plan along the lines of what we used last year.,"Similar to, but not exactly equal."
-1:along-the-lines:literal,1_most_common,written,along the lines,157,literal,The children wrote their names neatly along the lines of the notebook.,
 2:bricks-and-mortar:figurative,2_least_common,written,bricks and mortar,2,figurative,"Online sales are growing, but bricks and mortar shops are still struggling.","Alternative form of brick and mortar Used other than figuratively or idiomatically: see bricks ,‎ and ,‎ mortar."
-2:bricks-and-mortar:literal,2_least_common,written,bricks and mortar,2,literal,The builders ordered more bricks and mortar to finish the garden wall.,
 2:fall-through-the-cracks:figurative,2_least_common,written,fall through the cracks,2,figurative,"Without a proper tracking system, some patients fall through the cracks.",To be missed ; to escape the necessary notice or attention .
-2:fall-through-the-cracks:literal,2_least_common,written,fall through the cracks,2,literal,The coins fell through the cracks in the old wooden floor.,
 2:nip-in-the-bud:figurative,2_least_common,written,nip in the bud,2,figurative,The rumour was nipped in the bud before it could spread.,To stop (something) at an early stage.
-2:nip-in-the-bud:literal,2_least_common,written,nip in the bud,2,literal,A late frost nipped in the bud most of the roses this spring.,
 2:out-of-character:figurative,2_least_common,written,out of character,2,figurative,It was out of character for him to shout at his colleagues.,"Inconsistent with someone's personality , disposition , or usual expected behaviour . The burst of anger was out of character for the normally placid boy."
-2:out-of-character:literal,2_least_common,written,out of character,2,literal,"Between scenes, the actor stepped out of character to drink some water.",
 2:outside-the-box:figurative,2_least_common,written,outside the box,2,figurative,"To solve this problem, we need to think outside the box.",Beyond the bounds of convention.
-2:outside-the-box:literal,2_least_common,written,outside the box,2,literal,The cat ignored its new bed and slept outside the box.,
 3:across-the-board:figurative,3_middle,written,across the board,40,figurative,The company announced salary increases across the board.,"Pertaining to all categories or things . 1949 , United States Congress Committee on Post Office and Civil Service, Hearings : [ … ] in favor of a straight across-the-board salary increase [ … ] 1983 , A. Premchard, Government Budgeting and Expenditure: Theory and Practice : A common technique (variously known as an emergency brake or meat axe budgeting) used by governments is across-the-board cuts; 1998 , Shahid Javed Burki, Guillermo Perry, Beyond the Washington Consensus: Institutions Matter : Chile provides the region's best example of a country that has successfully reformed its core public administration across the board ."
-3:across-the-board:literal,3_middle,written,across the board,40,literal,He slid his queen across the board and took my rook.,
 3:away-from-home:figurative,3_middle,written,away from home,21,figurative,The team has not won a single match away from home this season.,Away ; at the venue of an opposing team or competitor.
-3:away-from-home:literal,3_middle,written,away from home,21,literal,The children are away from home at summer camp for two weeks.,
 3:in-the-short-run:figurative,3_middle,written,in the short run,10,figurative,Cutting taxes may help the economy in the short run.,"Lasting only a short time, shortsightedly."
-3:in-the-short-run:literal,3_middle,written,in the short run,10,literal,She came first in the short run but finished last in the marathon.,
 3:behind-closed-doors:figurative,3_middle,written,behind closed doors,3,figurative,Important decisions are often made behind closed doors.,"In private ; in one's private life ; lacking (normal) public disclosure, in camera."
-3:behind-closed-doors:literal,3_middle,written,behind closed doors,3,literal,We could hear the baby crying behind closed doors.,
 3:end-of-the-world:figurative,3_middle,written,end of the world,3,figurative,Missing the bus is hardly the end of the world.,"Death and destruction of life on Earth , especially human . Destruction of Earth . ( idiomatic ) Any change that seems catastrophic or devastating . You make it sound as though moving house is the end of the world ."
-3:end-of-the-world:literal,3_middle,written,end of the world,3,literal,The film imagines the end of the world after an asteroid hits the Earth.,
 4:bring-to-the-table:figurative,4_unseen,written,bring to the table,0,figurative,What skills can you bring to the table?,To contribute (something) to a group effort or discussion.
-4:bring-to-the-table:literal,4_unseen,written,bring to the table,0,literal,The waiter will bring to the table a basket of fresh bread.,
 4:dead-in-the-water:figurative,4_unseen,written,dead in the water,0,figurative,"After the main investor pulled out, the project was dead in the water.","( nautical ) Stationary with respect to the current , having no means of propulsion ."
-4:dead-in-the-water:literal,4_unseen,written,dead in the water,0,literal,The fisherman found several fish floating dead in the water.,
 4:off-to-the-races:figurative,4_unseen,written,off to the races,0,figurative,"Once the funding came through, we were off to the races.",In or into a process of energetic engagement in some activity; in or into a phase of conspicuously increasing satisfaction or success.
-4:off-to-the-races:literal,4_unseen,written,off to the races,0,literal,We are off to the races at the racecourse this Sunday to watch the horses.,
 4:thread-the-needle:figurative,4_unseen,written,thread the needle,0,figurative,The central bank must thread the needle between inflation and recession.,"To manage to find harmony or strike a balance between conflicting forces, interests, etc."
-4:thread-the-needle:literal,4_unseen,written,thread the needle,0,literal,"Her eyesight was poor, so she asked me to thread the needle for her.",
 4:with-a-grain-of-salt:figurative,4_unseen,written,with a grain of salt,0,figurative,Take his promises with a grain of salt.,With a little common sense and skepticism.
-4:with-a-grain-of-salt:literal,4_unseen,written,with a grain of salt,0,literal,Season the boiling pasta water with a grain of salt.,
