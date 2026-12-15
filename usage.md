@@ -120,6 +120,33 @@ uv run --locked --extra inference python seq2seq_baseline.py evaluate \
 
 To run only on the frozen UN and TIDE inputs, omit the CSV options from both commands. Use `--study PATH` to read a different study directory. Predictions and scores are in `data/study/amr-seq2seq/`.
 
+#### Train on the full UN sample with an RTX 5080
+
+Install CUDA 12.8 PyTorch in a separate environment. `nvidia-smi` should list the GPU.
+
+```sh
+uv venv --python 3.13 data/models/mbart-cuda-venv
+uv pip install --python data/models/mbart-cuda-venv/bin/python \
+  --index https://download.pytorch.org/whl/cu128 'torch==2.8.0+cu128' \
+  'transformers==4.55.4' 'sentencepiece==0.2.1' 'sacrebleu==2.6.0' \
+  'pyahocorasick>=2.3.1' sacremoses
+```
+
+The full run trains the same four mBART attention weights for one epoch. It uses every eligible row in `memory.jsonl`, excludes overlaps with the evaluation inputs, and splits long batches into smaller GPU microbatches.
+
+```sh
+mbart_python=data/models/mbart-cuda-venv/bin/python
+mbart_run=data/study/amr-seq2seq-full
+"$mbart_python" seq2seq_baseline.py fit --device cuda --all-training-pairs \
+  --out "$mbart_run" --checkpoint-every 100 \
+  --idiom-csv idiom-test-set.csv --paraphrases amr-sense-test.csv
+"$mbart_python" seq2seq_baseline.py evaluate --device cuda --out "$mbart_run" \
+  --idiom-csv idiom-test-set.csv --paraphrases amr-sense-test.csv \
+  --references data/study/idiom-csv-rerun/draft-french-references.csv
+```
+
+If interrupted after a checkpoint, rerun the same `fit` command with `--resume`. The run directory contains `seq2seq-training.json`, `seq2seq-predictions.jsonl`, and `seq2seq-results.json` after evaluation.
+
 ## Run Marian and the automatic rewrite comparison
 
 Build the translation memory and freeze the diagnostic set first. Set `OPENROUTER_API_KEY` in the shell or use `--env-file .env` as above. The combined runner includes direct Marian (`marian`) and rewrite-then-translate Marian (`paraphrase_marian`) alongside the memory and LLM conditions.

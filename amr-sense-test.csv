@@ -1,0 +1,41 @@
+id,en,sense,paraphrase_en
+1:with-a-view-to:figurative,The council revised the budget with a view to cutting costs next year.,figurative,The council revised the budget in order to cut costs next year.
+1:with-a-view-to:literal,We booked a hotel room with a view to the harbour.,literal,
+1:look-forward-to:figurative,I really look forward to seeing my grandparents this summer.,figurative,I am really excited about seeing my grandparents this summer.
+1:look-forward-to:literal,"When you drive, always look forward to the road ahead, not at your phone.",literal,
+1:on-the-other-hand:figurative,"The job pays well; on the other hand, the hours are very long.",figurative,"The job pays well, but the hours are very long."
+1:on-the-other-hand:literal,She wore a ring on one hand and a watch on the other hand.,literal,
+1:in-the-wake-of:figurative,Prices rose sharply in the wake of the storm.,figurative,Prices rose sharply after the storm.
+1:in-the-wake-of:literal,The small boat rocked in the wake of the passing ferry.,literal,
+1:along-the-lines:figurative,We need a plan along the lines of what we used last year.,figurative,We need a plan similar to what we used last year.
+1:along-the-lines:literal,The children wrote their names neatly along the lines of the notebook.,literal,
+2:bricks-and-mortar:figurative,"Online sales are growing, but bricks and mortar shops are still struggling.",figurative,"Online sales are growing, but physical shops are still struggling."
+2:bricks-and-mortar:literal,The builders ordered more bricks and mortar to finish the garden wall.,literal,
+2:fall-through-the-cracks:figurative,"Without a proper tracking system, some patients fall through the cracks.",figurative,"Without a proper tracking system, some patients are overlooked."
+2:fall-through-the-cracks:literal,The coins fell through the cracks in the old wooden floor.,literal,
+2:nip-in-the-bud:figurative,The rumour was nipped in the bud before it could spread.,figurative,"The rumour was stopped early, before it could spread."
+2:nip-in-the-bud:literal,A late frost nipped in the bud most of the roses this spring.,literal,
+2:out-of-character:figurative,It was out of character for him to shout at his colleagues.,figurative,It was unusual for him to shout at his colleagues.
+2:out-of-character:literal,"Between scenes, the actor stepped out of character to drink some water.",literal,
+2:outside-the-box:figurative,"To solve this problem, we need to think outside the box.",figurative,"To solve this problem, we need to think in unconventional ways."
+2:outside-the-box:literal,The cat ignored its new bed and slept outside the box.,literal,
+3:across-the-board:figurative,The company announced salary increases across the board.,figurative,The company announced salary increases for all employees.
+3:across-the-board:literal,He slid his queen across the board and took my rook.,literal,
+3:away-from-home:figurative,The team has not won a single match away from home this season.,figurative,The team has not won a single match at an opponent’s venue this season.
+3:away-from-home:literal,The children are away from home at summer camp for two weeks.,literal,
+3:in-the-short-run:figurative,Cutting taxes may help the economy in the short run.,figurative,Cutting taxes may help the economy in the near term.
+3:in-the-short-run:literal,She came first in the short run but finished last in the marathon.,literal,
+3:behind-closed-doors:figurative,Important decisions are often made behind closed doors.,figurative,Important decisions are often made in private.
+3:behind-closed-doors:literal,We could hear the baby crying behind closed doors.,literal,
+3:end-of-the-world:figurative,Missing the bus is hardly the end of the world.,figurative,Missing the bus is hardly a disaster.
+3:end-of-the-world:literal,The film imagines the end of the world after an asteroid hits the Earth.,literal,
+4:bring-to-the-table:figurative,What skills can you bring to the table?,figurative,What skills can you contribute?
+4:bring-to-the-table:literal,The waiter will bring to the table a basket of fresh bread.,literal,
+4:dead-in-the-water:figurative,"After the main investor pulled out, the project was dead in the water.",figurative,"After the main investor pulled out, the project could no longer move forward."
+4:dead-in-the-water:literal,The fisherman found several fish floating dead in the water.,literal,
+4:off-to-the-races:figurative,"Once the funding came through, we were off to the races.",figurative,"Once the funding came through, we got started right away."
+4:off-to-the-races:literal,We are off to the races at the racecourse this Sunday to watch the horses.,literal,
+4:thread-the-needle:figurative,The central bank must thread the needle between inflation and recession.,figurative,The central bank must carefully steer between the risks of inflation and recession.
+4:thread-the-needle:literal,"Her eyesight was poor, so she asked me to thread the needle for her.",literal,
+4:with-a-grain-of-salt:figurative,Take his promises with a grain of salt.,figurative,Treat his promises with some skepticism.
+4:with-a-grain-of-salt:literal,Season the boiling pasta water with a grain of salt.,literal,
