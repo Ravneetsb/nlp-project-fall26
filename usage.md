@@ -159,6 +159,39 @@ uv run --locked python -m idiom_study score
 
 Read `test-run-results.md` and `test-run-predictions.jsonl`. For local LLMs, see the two-server setup in [README.md](README.md#day-2--translate-and-score).
 
+### Compare direct and glossary-guided Marian
+
+Use the same CPU Marian checkpoint for both conditions. Glossary-guided Marian uses Idiomatch to find candidate expressions and [the study glossary](glossary.tsv) to constrain the French output. It falls back to ordinary decoding if a constraint cannot be satisfied. Use Python 3.11 for these commands. uv reads the dependencies declared in each script.
+
+Run direct Marian on the held-out UN segments, then pass its output to the glossary-guided run.
+
+```sh
+uv run --python 3.11 direct_marian.py data/shared/test-set.csv \
+  --out data/study/marian/un.direct.csv
+uv run --python 3.11 glossary_guided_marian.py translate data/study/marian/un.direct.csv \
+  --out data/study/marian/un.comparison.csv
+```
+
+`data/study/marian/un.comparison.scores.json` reports SacreBLEU, chrF, and coverage for both conditions against the same French references. To rescore that CSV without loading the model, run:
+
+```sh
+uv run --python 3.11 direct_marian.py --score-only data/study/marian/un.comparison.csv
+```
+
+Use the 40 written idiom sentences to compare how the two conditions handle figurative and literal uses. This input has no French references. The `--add-fr` flag puts each system's predictions in a new `fr` column. Join the outputs by input ID to inspect them side by side with their glossary and fallback details.
+
+```sh
+uv run --python 3.11 direct_marian.py data/shared/idiom-test-set.csv \
+  --add-fr --out data/study/marian/written.direct.csv
+uv run --python 3.11 glossary_guided_marian.py translate data/shared/idiom-test-set.csv \
+  --add-fr --out data/study/marian/written.glossary.csv
+python3 join_results.py --marian data/study/marian/written.direct.csv \
+  --glossary data/study/marian/written.glossary.csv \
+  --glossary-info --out data/study/marian/written.comparison.csv
+```
+
+The [saved written comparison](idiom-test-set.joined.csv) covers the original 20 figurative inputs.
+
 ## Generate and score human review sheets
 
 After running `--memory-only` and `--llm-only` on the frozen diagnostic set, generate blind sheets for Systems 3 and 4.
@@ -186,3 +219,16 @@ For the combined Marian and rewrite run, generate and score the sheets without `
 uv run --no-project --python 3.11 --with idiomatch==0.2.14 \
   python find_idioms.py --sample-size 10000 --seed 42 --out data/idiom-sample.tsv
 ```
+
+### Mine French glossary candidates
+
+The optional `mine` command reads the sampled matches from `idioms.tsv` at the repository root and looks up their aligned French lines in `corpus/UNv1.0.en-fr.fr`. If you use the layout above, link those paths to the shared sample and the downloaded corpus before mining.
+
+```sh
+mkdir -p corpus
+ln -s data/shared/idioms.tsv idioms.tsv
+ln -s ../data/en-fr/UNv1.0.en-fr.fr corpus/UNv1.0.en-fr.fr
+uv run --python 3.11 glossary_guided_marian.py mine "take into account" "in the long run"
+```
+
+The command prints candidate French phrases and their frequencies. Review the phrases before adding them to the glossary.

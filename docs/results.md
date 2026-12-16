@@ -1,5 +1,7 @@
 # Translation results
 
+See the project presentation slides for additional results.
+
 Token F1 (0–100) measures case-sensitive unigram overlap using the SacreBLEU 13a tokenizer. It counts shared tokens within each aligned segment, then pools those counts across the split. Empty translations still count toward the reference token total. A dash marks F1 as unavailable.
 
 ## General UN translation
