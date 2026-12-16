@@ -21,7 +21,7 @@ uv run --locked python src/reproduce_split.py --corpus data/en-fr --out data/stu
 
 The original split has 100 UN development segments and 200 held-out UN test segments. The TIDE diagnostic and the written `data/shared/idiom-test-set.csv` are separate evaluation inputs. The standard `score` command computes SacreBLEU, chrF, and token F1 against the French references in `test.jsonl`. The written test needs its own French references for automatic scoring.
 
-To build a new split with bilingual source labels, follow the corpus preparation steps in [README.md](README.md#day-1--prepare-the-corpus). The commands for that workflow are `lexicon`, `prepare`, and `freeze`.
+To build a new split with bilingual source labels, follow the corpus preparation steps in [README.md](README.md#prepare-the-corpus). The commands for that workflow are `lexicon`, `prepare`, and `freeze`.
 
 ## System 3 · BM25 translation memory
 
@@ -89,7 +89,7 @@ Read `amr-sense-results.json` in the specified output directory. Omit `--referen
 
 ### Train the sense-conditioned parser
 
-Use the AMR image above. The commands read `data/idioms/TIDE.csv`, `data/shared/amr-training-paraphrases.csv`, and `data/shared/idiom-test-set.csv` by default. Get the study's TIDE file using the corpus preparation commands in [README.md](README.md#day-1--prepare-the-corpus).
+Use the AMR image above. The commands read `data/idioms/TIDE.csv`, `data/shared/amr-training-paraphrases.csv`, and `data/shared/idiom-test-set.csv` by default. Get the study's TIDE file using the corpus preparation commands in [README.md](README.md#prepare-the-corpus).
 
 ```sh
 uv run --locked python src/amr_train_sense.py targets
@@ -157,7 +157,7 @@ uv run --locked --extra inference python -m idiom_study infer
 uv run --locked python -m idiom_study score
 ```
 
-Read `test-run-results.md` and `test-run-predictions.jsonl`. For local LLMs, see the two-server setup in [README.md](README.md#day-2--translate-and-score).
+Read `test-run-results.md` and `test-run-predictions.jsonl`. For local LLMs, see the two-server setup in [README.md](README.md#translate-and-score).
 
 ### Compare direct and glossary-guided Marian
 
