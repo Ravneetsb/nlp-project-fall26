@@ -6,7 +6,7 @@ The study measures how English–French machine translation handles idioms. Each
 - **System 4** prompts GPT-4.1 mini through OpenRouter, with and without three examples.
 - **System 5** translates through an Abstract Meaning Representation (AMR) graph and is compared with a direct mBART-25 baseline.
 
-The combined runner also includes direct Marian and an automatic English idiom rewrite before Marian or the LLM. Glossary-guided Marian is a documented experiment without an implementation.
+The study compares direct and glossary-guided Marian on the same English inputs. Direct Marian translates the original sentence, and the glossary-guided condition uses Idiomatch and a bilingual glossary to guide French decoding. The combined runner also evaluates automatic English idiom rewrites before translation with Marian or the LLM. [Marian run instructions](usage.md#compare-direct-and-glossary-guided-marian)
 
 [usage.md](usage.md) lists the commands for every system. [docs/results.md](docs/results.md) summarizes the findings, and [docs/scores.md](docs/scores.md) has every scored configuration.
 
@@ -19,6 +19,7 @@ The combined runner also includes direct Marian and an automatic English idiom r
 | `reproduce_split.py` | Rebuilds the original evaluation split and checks its hashes |
 | `seq2seq_baseline.py` | Direct mBART-25 baseline for System 5 |
 | `amr_train_sense.py` | Sense-conditioned AMR parser fine-tuning |
+| `direct_marian.py`, `glossary_guided_marian.py`, `glossary.tsv` | Direct and glossary-guided Marian translation and the bilingual glossary |
 | `find_idioms.py` | Optional Idiomatch sampler for the English UN corpus |
 | `data/shared/` | Small datasets tracked in git (below) |
 | `data/` (other folders) | Local only and ignored by git: `en-fr/` UN corpus, `idioms/` MAGPIE and TIDE, `models/`, `study/` run outputs, `reproduced-split/` |
