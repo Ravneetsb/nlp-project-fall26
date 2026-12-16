@@ -3,7 +3,7 @@
 The study measures how English–French machine translation handles idioms. Each system translates held-out UN Parallel Corpus segments and idiom test sets with figurative and literal uses.
 
 - **System 3** retrieves French from a BM25 translation memory built on the UN corpus.
-- **System 4** prompts GPT-4.1 mini through OpenRouter, with and without three examples.
+- **System 4** prompts GPT-4.1 mini through OpenRouter, with and without three examples. Running this system requires an OpenRouter API key. Set `OPENROUTER_API_KEY` in your shell or in an untracked `.env` file.
 - **System 5** translates through an Abstract Meaning Representation (AMR) graph and is compared with a direct mBART-25 baseline.
 
 The study compares direct and glossary-guided Marian on the same English inputs. Direct Marian translates the original sentence, and the glossary-guided condition uses Idiomatch and a bilingual glossary to guide French decoding. The combined runner also evaluates automatic English idiom rewrites before translation with Marian or the LLM. [Marian run instructions](usage.md#compare-direct-and-glossary-guided-marian)
@@ -14,13 +14,13 @@ The study compares direct and glossary-guided Marian on the same English inputs.
 
 | Path | Contents |
 | --- | --- |
-| `idiom_study/` | Main CLI (`python -m idiom_study`): corpus preparation, translation memory, LLM and Marian inference, AMR translation, review sheets, and scoring |
-| `amr_runtime/` | Podman image and in-container workers for AMR parsing, French generation, and parser fine-tuning |
-| `reproduce_split.py` | Rebuilds the original evaluation split and checks its hashes |
-| `seq2seq_baseline.py` | Direct mBART-25 baseline for System 5 |
-| `amr_train_sense.py` | Sense-conditioned AMR parser fine-tuning |
-| `direct_marian.py`, `glossary_guided_marian.py`, `glossary.tsv` | Direct and glossary-guided Marian translation and the bilingual glossary |
-| `find_idioms.py` | Optional Idiomatch sampler for the English UN corpus |
+| `src/idiom_study/` | Main CLI (`python -m idiom_study`): corpus preparation, translation memory, LLM and Marian inference, AMR translation, review sheets, and scoring |
+| `src/amr_runtime/` | Podman image and in-container workers for AMR parsing, French generation, and parser fine-tuning |
+| `src/reproduce_split.py` | Rebuilds the original evaluation split and checks its hashes |
+| `src/seq2seq_baseline.py` | Direct mBART-25 baseline for System 5 |
+| `src/amr_train_sense.py` | Sense-conditioned AMR parser fine-tuning |
+| `src/direct_marian.py`, `src/glossary_guided_marian.py` | Direct and glossary-guided Marian translation |
+| `src/find_idioms.py` | Optional Idiomatch sampler for the English UN corpus |
 | `data/shared/` | Small datasets tracked in git (below) |
 | `data/` (other folders) | Local only and ignored by git: `en-fr/` UN corpus, `idioms/` MAGPIE and TIDE, `models/`, `study/` run outputs, `reproduced-split/` |
 | `docs/` | Results, score tables, the human review sheet, and the Marian experiment plans |
@@ -31,7 +31,10 @@ Tracked datasets in `data/shared/`:
 - `idiom-test-set.csv`: 40 written sentences, 20 figurative and 20 literal, with idiom, sense, and intended meaning.
 - `amr-sense-test.csv`: the same 40 inputs, with contextual English paraphrases for the figurative rows.
 - `amr-training-paraphrases.csv`: English paraphrases of TIDE figurative sentences, used for AMR parser training targets.
-- `idioms.tsv`: Idiomatch hits from `find_idioms.py` on a 1,000,000-line year-balanced sample of the English UN corpus.
+- `idioms.tsv`: Idiomatch hits from `src/find_idioms.py` on a 1,000,000-line year-balanced sample of the English UN corpus.
+- `glossary.tsv`: French equivalents used by glossary-guided Marian.
+
+The original Marian comparison is in [data/shared/results/marian/](data/shared/results/marian/). Its archived inputs are in [data/shared/archive/marian/](data/shared/archive/marian/).
 
 Links from `docs/` into `data/study/` resolve only in a checkout that has the local run outputs.
 
@@ -141,9 +144,9 @@ The direct baseline fine-tunes the same mBART-25 checkpoint used by Gao et al. o
 
 ```sh
 uv sync --locked --extra inference
-uv run --locked --extra inference python seq2seq_baseline.py fit \
+uv run --locked --extra inference python src/seq2seq_baseline.py fit \
   --idiom-csv data/shared/idiom-test-set.csv --paraphrases data/shared/amr-sense-test.csv
-uv run --locked --extra inference python seq2seq_baseline.py evaluate \
+uv run --locked --extra inference python src/seq2seq_baseline.py evaluate \
   --idiom-csv data/shared/idiom-test-set.csv --paraphrases data/shared/amr-sense-test.csv \
   --references data/study/idiom-csv-rerun/draft-french-references.csv
 ```
@@ -153,7 +156,7 @@ The results and training manifest are in `data/study/amr-seq2seq/`. Both System 
 Set up the CPU runtime and download the published model files.
 
 ```sh
-podman build -t localhost/idiom-amr:1 amr_runtime
+podman build -t localhost/idiom-amr:1 src/amr_runtime
 mkdir -p data/models/amr
 cd data/models/amr
 curl -fLO https://github.com/bjascob/amrlib-models/releases/download/model_parse_t5-v0_2_0/model_parse_t5-v0_2_0.tar.gz
@@ -187,15 +190,15 @@ To train a parser to use the flag directly, fine-tune it on flagged English sent
 The CPU pilot uses 24 TIDE idiom types for training and six for development. The data loader checks for overlap with the current idiom test and the earlier TIDE diagnostic. Figurative graph targets come from contextual English paraphrases. Literal graph targets come from the original literal sentences.
 
 ```sh
-podman build -t localhost/idiom-amr:1 amr_runtime
-uv run --locked python amr_train_sense.py targets
+podman build -t localhost/idiom-amr:1 src/amr_runtime
+uv run --locked python src/amr_train_sense.py targets
 ```
 
 Review the graphs in `data/study/amr-sense-training/target-candidates.jsonl`. Save the reviewed rows as `reviewed-targets.jsonl` in the same directory, editing the `graph` fields where needed.
 
 ```sh
-uv run --locked python amr_train_sense.py fit
-uv run --locked python amr_train_sense.py evaluate
+uv run --locked python src/amr_train_sense.py fit
+uv run --locked python src/amr_train_sense.py evaluate
 ```
 
 Training selects the lowest development-loss checkpoint over three epochs. It updates the query and value weights in the final two decoder cross-attention blocks. Evaluation compares correct, absent, and swapped flags on the same 40 test sentences with the same French generator. The default reference file contains provisional French drafts. Use `--references` to select another reference file with the same test IDs.

@@ -23,17 +23,17 @@ covered expression are decoded exactly as Direct Marian decodes them. If the
 constrained search fails or its output lacks an allowed form, the failure is
 recorded and the input falls back to ordinary decoding.
 
-    # translate (input is never modified; writes test-set.glossary.csv)
-    uv run glossary_guided_marian.py translate test-set.csv
-    uv run glossary_guided_marian.py translate idiom-test-set.csv --add-fr
+    # translate the held-out UN test or the written diagnostic
+    uv run --python 3.11 src/glossary_guided_marian.py translate data/shared/test-set.csv -o data/study/marian/un.glossary.csv
+    uv run --python 3.11 src/glossary_guided_marian.py translate data/shared/idiom-test-set.csv --add-fr -o data/study/marian/written.glossary.csv
 
     # translate a file that already has Direct Marian's 'marian' column, so the
     # output holds both systems and both are scored side by side
-    uv run glossary_guided_marian.py translate test-set.marian.csv
+    uv run --python 3.11 src/glossary_guided_marian.py translate data/study/marian/un.direct.csv -o data/study/marian/un.comparison.csv
 
     # glossary building: candidate French phrases from the aligned UN lines of
     # idioms.tsv, to choose the French forms for glossary.tsv
-    uv run glossary_guided_marian.py mine "take into account" "in the long run"
+    uv run --python 3.11 src/glossary_guided_marian.py mine "take into account" "in the long run"
 
 Output columns added to a copy of the input CSV:
     glossary_guided_marian         French translation ('fr' with --add-fr)
@@ -59,11 +59,11 @@ from pathlib import Path
 
 import direct_marian as marian  # Direct Marian: shared model, decoding settings, CSV and scoring helpers
 
-HERE = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 CONDITION = "glossary_guided_marian"
-GLOSSARY = HERE / "glossary.tsv"
-IDIOMS_TSV = HERE / "idioms.tsv"
-UN_FR = HERE / "corpus" / "UNv1.0.en-fr.fr"
+GLOSSARY = ROOT / "data/shared/glossary.tsv"
+IDIOMS_TSV = ROOT / "data/shared/idioms.tsv"
+UN_FR = ROOT / "data/en-fr/UNv1.0.en-fr.fr"
 
 # A constrained output this many times longer than the unconstrained one (plus 10
 # tokens of slack for the inserted form) counts as a failed constraint.
@@ -428,7 +428,7 @@ def main():
     p = sub.add_parser("translate", help="translate the English column of a CSV")
     p.add_argument("input", help="CSV file with an English column, e.g. test-set.csv")
     p.add_argument("-o", "--out", help="output CSV (default: <input>.glossary.csv)")
-    p.add_argument("--glossary", default=str(GLOSSARY), help="frozen glossary TSV (default: glossary.tsv)")
+    p.add_argument("--glossary", default=str(GLOSSARY), help="frozen glossary TSV (default: data/shared/glossary.tsv)")
     p.add_argument("--column", default="en", help="column holding the English sentences (default: en)")
     p.add_argument("--ref", default="fr", help="column holding the French references (default: fr)")
     p.add_argument("--add-fr", action="store_true",

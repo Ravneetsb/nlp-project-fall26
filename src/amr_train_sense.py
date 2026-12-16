@@ -2,7 +2,7 @@
 
 `targets` drafts graph targets for manual review, `fit` fine-tunes on the reviewed targets, and
 `evaluate` compares flag conditions on the held-out idiom test. Each stage runs
-amr_runtime/sense_training.py in the AMR container.
+the AMR container's sense_training.py.
 """
 import argparse
 import json

@@ -21,14 +21,14 @@ added columns:
                    input_too_long, empty_output, error: ...)
 Every input row is kept, in the same order, so rows can be joined by "id".
 
-    uv run direct_marian.py test-set.csv                       # writes test-set.marian.csv
-    uv run direct_marian.py test-set.csv -o translations.csv
+    uv run --python 3.11 src/direct_marian.py data/shared/test-set.csv -o data/study/marian/un.direct.csv
+    uv run --python 3.11 src/direct_marian.py data/shared/test-set.csv -o translations.csv
 
 For a set with no French references (e.g. idiom-test-set.csv), --add-fr writes
 the translation into a new "fr" column instead of "marian" (status stays in
 marian_status). Nothing is scored, since there is no reference:
 
-    uv run direct_marian.py idiom-test-set.csv --add-fr        # writes idiom-test-set.marian.csv
+    uv run --python 3.11 src/direct_marian.py data/shared/idiom-test-set.csv --add-fr -o data/study/marian/written.direct.csv
 
 After translating, the output is scored against the French reference column
 ("fr") with corpus-level SacreBLEU and chrF. Rows without a translation count
@@ -37,8 +37,8 @@ as empty output, so the scores cover every row; coverage is reported alongside.
 To score an already-translated CSV without loading the model, e.g. to compare
 several systems' columns side by side:
 
-    uv run direct_marian.py --score-only test-set.marian.csv
-    uv run direct_marian.py --score-only results.csv --systems marian glossary_guided_marian
+    uv run --python 3.11 src/direct_marian.py --score-only data/study/marian/un.direct.csv
+    uv run --python 3.11 src/direct_marian.py --score-only results.csv --systems marian glossary_guided_marian
 
 By default --score-only scores every column that has a matching <name>_status
 column. Next to the output are written <output>.manifest.json (checkpoint

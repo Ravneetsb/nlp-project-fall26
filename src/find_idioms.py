@@ -19,7 +19,7 @@ The same --seed always gives the same sample.
 
 Run from the repository root in an isolated Python 3.11 environment:
     uv run --no-project --python 3.11 --with idiomatch==0.2.14 \
-        python find_idioms.py --out data/idiom-sample.tsv
+        python src/find_idioms.py --out data/idiom-sample.tsv
 Add --sample-size N for a smaller sample, --seed N for a different one, or
 --unique to list each distinct idiom once. --en and --ids select other copies
 of the corpus files.

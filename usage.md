@@ -16,7 +16,7 @@ Place the three aligned UN Parallel Corpus v1.0 files in `data/en-fr/`: `UNv1.0.
 To reproduce the original split, use a new output directory. The script fetches MAGPIE and TIDE when needed and checks the corpus and split hashes.
 
 ```sh
-uv run --locked python reproduce_split.py --corpus data/en-fr --out data/study
+uv run --locked python src/reproduce_split.py --corpus data/en-fr --out data/study
 ```
 
 The original split has 100 UN development segments and 200 held-out UN test segments. The TIDE diagnostic and the written `data/shared/idiom-test-set.csv` are separate evaluation inputs. The standard `score` command computes SacreBLEU, chrF, and token F1 against the French references in `test.jsonl`. The written test needs its own French references for automatic scoring.
@@ -59,7 +59,7 @@ The few-shot run supplies three development examples. `llm-few-shot-results.md` 
 Build the CPU runtime and download the English parser and French generator.
 
 ```sh
-podman build -t localhost/idiom-amr:1 amr_runtime
+podman build -t localhost/idiom-amr:1 src/amr_runtime
 mkdir -p data/models/amr
 (
   cd data/models/amr
@@ -92,14 +92,14 @@ Read `amr-sense-results.json` in the specified output directory. Omit `--referen
 Use the AMR image above. The commands read `data/idioms/TIDE.csv`, `data/shared/amr-training-paraphrases.csv`, and `data/shared/idiom-test-set.csv` by default. Get the study's TIDE file using the corpus preparation commands in [README.md](README.md#day-1--prepare-the-corpus).
 
 ```sh
-uv run --locked python amr_train_sense.py targets
+uv run --locked python src/amr_train_sense.py targets
 ```
 
 Review the graphs in `data/study/amr-sense-training/target-candidates.jsonl`. Save the reviewed rows as `reviewed-targets.jsonl` in the same directory, editing the `graph` fields as needed.
 
 ```sh
-uv run --locked python amr_train_sense.py fit
-uv run --locked python amr_train_sense.py evaluate \
+uv run --locked python src/amr_train_sense.py fit
+uv run --locked python src/amr_train_sense.py evaluate \
   --references data/study/idiom-csv-rerun/draft-french-references.csv
 ```
 
@@ -111,9 +111,9 @@ The baseline trains on 256 UN sentence pairs by default. The first run downloads
 
 ```sh
 uv sync --locked --extra inference
-uv run --locked --extra inference python seq2seq_baseline.py fit \
+uv run --locked --extra inference python src/seq2seq_baseline.py fit \
   --idiom-csv data/shared/idiom-test-set.csv --paraphrases data/shared/amr-sense-test.csv
-uv run --locked --extra inference python seq2seq_baseline.py evaluate \
+uv run --locked --extra inference python src/seq2seq_baseline.py evaluate \
   --idiom-csv data/shared/idiom-test-set.csv --paraphrases data/shared/amr-sense-test.csv \
   --references data/study/idiom-csv-rerun/draft-french-references.csv
 ```
@@ -137,10 +137,10 @@ The full run trains the same four mBART attention weights for one epoch. It uses
 ```sh
 mbart_python=data/models/mbart-cuda-venv/bin/python
 mbart_run=data/study/amr-seq2seq-full
-"$mbart_python" seq2seq_baseline.py fit --device cuda --all-training-pairs \
+"$mbart_python" src/seq2seq_baseline.py fit --device cuda --all-training-pairs \
   --out "$mbart_run" --checkpoint-every 100 \
   --idiom-csv data/shared/idiom-test-set.csv --paraphrases data/shared/amr-sense-test.csv
-"$mbart_python" seq2seq_baseline.py evaluate --device cuda --out "$mbart_run" \
+"$mbart_python" src/seq2seq_baseline.py evaluate --device cuda --out "$mbart_run" \
   --idiom-csv data/shared/idiom-test-set.csv --paraphrases data/shared/amr-sense-test.csv \
   --references data/study/idiom-csv-rerun/draft-french-references.csv
 ```
@@ -161,36 +161,36 @@ Read `test-run-results.md` and `test-run-predictions.jsonl`. For local LLMs, see
 
 ### Compare direct and glossary-guided Marian
 
-Use the same CPU Marian checkpoint for both conditions. Glossary-guided Marian uses Idiomatch to find candidate expressions and [the study glossary](glossary.tsv) to constrain the French output. It falls back to ordinary decoding if a constraint cannot be satisfied. Use Python 3.11 for these commands. uv reads the dependencies declared in each script.
+Use the same CPU Marian checkpoint for both conditions. Glossary-guided Marian uses Idiomatch to find candidate expressions and [the study glossary](data/shared/glossary.tsv) to constrain the French output. It falls back to ordinary decoding if a constraint cannot be satisfied. Use Python 3.11 for these commands. uv reads the dependencies declared in each script.
 
 Run direct Marian on the held-out UN segments, then pass its output to the glossary-guided run.
 
 ```sh
-uv run --python 3.11 direct_marian.py data/shared/test-set.csv \
+uv run --python 3.11 src/direct_marian.py data/shared/test-set.csv \
   --out data/study/marian/un.direct.csv
-uv run --python 3.11 glossary_guided_marian.py translate data/study/marian/un.direct.csv \
+uv run --python 3.11 src/glossary_guided_marian.py translate data/study/marian/un.direct.csv \
   --out data/study/marian/un.comparison.csv
 ```
 
 `data/study/marian/un.comparison.scores.json` reports SacreBLEU, chrF, and coverage for both conditions against the same French references. To rescore that CSV without loading the model, run:
 
 ```sh
-uv run --python 3.11 direct_marian.py --score-only data/study/marian/un.comparison.csv
+uv run --python 3.11 src/direct_marian.py --score-only data/study/marian/un.comparison.csv
 ```
 
 Use the 40 written idiom sentences to compare how the two conditions handle figurative and literal uses. This input has no French references. The `--add-fr` flag puts each system's predictions in a new `fr` column. Join the outputs by input ID to inspect them side by side with their glossary and fallback details.
 
 ```sh
-uv run --python 3.11 direct_marian.py data/shared/idiom-test-set.csv \
+uv run --python 3.11 src/direct_marian.py data/shared/idiom-test-set.csv \
   --add-fr --out data/study/marian/written.direct.csv
-uv run --python 3.11 glossary_guided_marian.py translate data/shared/idiom-test-set.csv \
+uv run --python 3.11 src/glossary_guided_marian.py translate data/shared/idiom-test-set.csv \
   --add-fr --out data/study/marian/written.glossary.csv
-python3 join_results.py --marian data/study/marian/written.direct.csv \
+python3 src/join_results.py --marian data/study/marian/written.direct.csv \
   --glossary data/study/marian/written.glossary.csv \
   --glossary-info --out data/study/marian/written.comparison.csv
 ```
 
-The [saved written comparison](idiom-test-set.joined.csv) covers the original 20 figurative inputs.
+The [saved written comparison](data/shared/results/marian/idiom-test-set.joined.csv) covers the original 20 figurative inputs.
 
 ## Generate and score human review sheets
 
@@ -213,22 +213,19 @@ For the combined Marian and rewrite run, generate and score the sheets without `
 
 ## Sample idioms from the UN corpus
 
-`find_idioms.py` reads `data/en-fr/UNv1.0.en-fr.en` and `data/en-fr/UNv1.0.en-fr.ids` by default. Use `--en` and `--ids` to read other copies. Run this optional sampler in an isolated Python 3.11 environment with [Idiomatch](https://pypi.org/project/idiomatch/). `data/shared/idioms.tsv` holds the output for a 1,000,000-line sample.
+`src/find_idioms.py` reads `data/en-fr/UNv1.0.en-fr.en` and `data/en-fr/UNv1.0.en-fr.ids` by default. Use `--en` and `--ids` to read other copies. Run this optional sampler in an isolated Python 3.11 environment with [Idiomatch](https://pypi.org/project/idiomatch/). `data/shared/idioms.tsv` holds the output for a 1,000,000-line sample.
 
 ```sh
 uv run --no-project --python 3.11 --with idiomatch==0.2.14 \
-  python find_idioms.py --sample-size 10000 --seed 42 --out data/idiom-sample.tsv
+  python src/find_idioms.py --sample-size 10000 --seed 42 --out data/idiom-sample.tsv
 ```
 
 ### Mine French glossary candidates
 
-The optional `mine` command reads the sampled matches from `idioms.tsv` at the repository root and looks up their aligned French lines in `corpus/UNv1.0.en-fr.fr`. If you use the layout above, link those paths to the shared sample and the downloaded corpus before mining.
+The optional `mine` command reads `data/shared/idioms.tsv` and looks up the aligned French lines in `data/en-fr/UNv1.0.en-fr.fr`.
 
 ```sh
-mkdir -p corpus
-ln -s data/shared/idioms.tsv idioms.tsv
-ln -s ../data/en-fr/UNv1.0.en-fr.fr corpus/UNv1.0.en-fr.fr
-uv run --python 3.11 glossary_guided_marian.py mine "take into account" "in the long run"
+uv run --python 3.11 src/glossary_guided_marian.py mine "take into account" "in the long run"
 ```
 
 The command prints candidate French phrases and their frequencies. Review the phrases before adding them to the glossary.

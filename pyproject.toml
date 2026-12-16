@@ -7,6 +7,14 @@ dependencies = [
     "sacrebleu>=2.6.0",
 ]
 
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+packages = ["idiom_study"]
+
 [project.optional-dependencies]
 inference = [
     "sacremoses>=0.2.0",

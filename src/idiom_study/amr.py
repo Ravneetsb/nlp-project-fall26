@@ -1,4 +1,4 @@
-"""System 5: English to AMR to French through the Podman runtime in amr_runtime/, plus the
+"""System 5: English to AMR to French through the Podman runtime in src/amr_runtime/, plus the
 sense-flag experiment."""
 import csv
 import hashlib
