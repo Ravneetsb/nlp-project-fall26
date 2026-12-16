@@ -1,3 +1,5 @@
+"""Rebuild the original dev, test, and diagnostic splits from the UN corpus and verify them byte
+for byte. Downloads MAGPIE and TIDE when the local copies are missing."""
 import argparse
 import json
 import shutil
@@ -32,6 +34,7 @@ def check_hash(path, expected):
 
 
 def study_asset(path, url, expected, workdir):
+    """Return a hash-checked copy of an input, downloading into workdir when path is missing."""
     if not path.is_file():
         path = workdir / path.name
         with urlopen(url, timeout=60) as response, path.open("wb") as stream:

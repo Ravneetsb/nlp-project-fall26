@@ -1,3 +1,6 @@
+"""Runs inside the AMR container for amr_train_sense.py. Builds candidate graph targets,
+fine-tunes the parser on sense-flagged English, and evaluates correct, missing, and swapped
+flags."""
 import json
 import sys
 from pathlib import Path
@@ -17,10 +20,12 @@ LEARNING_RATE = 0.0003
 
 
 def flag_input(english, sense):
+    """Prefix the English with its sense, as in "Figurative sense: ...", unless sense is None."""
     return f"{sense.capitalize()} sense: {english}" if sense else english
 
 
 def targets(rows):
+    """Parse each row's target_en into a candidate graph for manual review."""
     parser = load_parser(MODELS, beams=2)
     graphs = parser.parse_sents([row["target_en"] for row in rows],
                                 add_metadata=False, disable_progress=False)
@@ -51,6 +56,11 @@ def loss_for_split(model, batches):
 
 
 def fit(rows):
+    """Fine-tune the query and value weights of the last two decoder cross-attention blocks.
+
+    Saves the epoch with the lowest development loss to CHECKPOINT and returns the training
+    record.
+    """
     parser = load_parser(MODELS)
     model = parser.model
     model.requires_grad_(False)
@@ -104,6 +114,7 @@ def fit(rows):
 
 
 def evaluate(rows):
+    """Translate each test row with its correct sense flag, no flag, and the swapped flag."""
     parser = load_parser(MODELS)
     weights = load_file(CHECKPOINT)
     result = parser.model.load_state_dict(weights, strict=False)

@@ -17,11 +17,12 @@ How the sample is drawn:
 
 The same --seed always gives the same sample.
 
-Run with the project virtualenv (Python 3.11):
-    .venv/bin/python find_idioms_sampled.py --out idioms_sample.tsv
-    .venv/bin/python find_idioms_sampled.py --sample-size 100000   # smaller sample
-    .venv/bin/python find_idioms_sampled.py --seed 7               # a different random sample
-    .venv/bin/python find_idioms_sampled.py --unique               # list each distinct idiom only once
+Run from the repository root in an isolated Python 3.11 environment:
+    uv run --no-project --python 3.11 --with idiomatch==0.2.14 \
+        python find_idioms.py --out data/idiom-sample.tsv
+Add --sample-size N for a smaller sample, --seed N for a different one, or
+--unique to list each distinct idiom once. --en and --ids select other copies
+of the corpus files.
 """
 import argparse
 import os
@@ -34,9 +35,6 @@ from loguru import logger
 from idiomatch import Idiomatcher
 from idiomatch.configs import TARGET_IDIOM_MIN_LENGTH, TARGET_IDIOM_MIN_WORD_COUNT
 
-HERE = Path(__file__).resolve().parent
-DEFAULT_EN = HERE / "UNv1.0.en-fr.en"
-DEFAULT_IDS = HERE / "UNv1.0.en-fr.ids"
 MIN_CHARS = 20  # skip headers like "UNITED NATIONS", "Distr."
 # spaCy worker processes; leave a couple of cores for the main process and the OS.
 WORKERS = max(1, (os.cpu_count() or 1) - 2)
@@ -116,9 +114,13 @@ def main():
     ap.add_argument("--unique", action="store_true",
                     help="list each distinct idiom only once (default: every occurrence)")
     ap.add_argument("--out", help="optional TSV output file")
+    ap.add_argument("--en", type=Path, default=Path("data/en-fr/UNv1.0.en-fr.en"),
+                    help="English side of the UN corpus (default data/en-fr/UNv1.0.en-fr.en)")
+    ap.add_argument("--ids", type=Path, default=Path("data/en-fr/UNv1.0.en-fr.ids"),
+                    help="matching UN document IDs (default data/en-fr/UNv1.0.en-fr.ids)")
     args = ap.parse_args()
 
-    picked, counts, quotas = draw_sample(DEFAULT_EN, DEFAULT_IDS, args.sample_size, args.seed)
+    picked, counts, quotas = draw_sample(args.en, args.ids, args.sample_size, args.seed)
     print("Sample per year (sampled / usable lines):", file=sys.stderr)
     for y in sorted(counts):
         print(f"  {y}: {quotas[y]:>9,} / {counts[y]:>10,}", file=sys.stderr)
@@ -160,7 +162,7 @@ def main():
     # The parser and NER are skipped: the idiom patterns only use word forms,
     # lemmas and part-of-speech tags.
     print(f"Finding idioms in {args.sample_size:,} sampled lines...", file=sys.stderr)
-    docs = matcher.nlp.pipe(sampled_lines(DEFAULT_EN, DEFAULT_IDS, picked), as_tuples=True,
+    docs = matcher.nlp.pipe(sampled_lines(args.en, args.ids, picked), as_tuples=True,
                             batch_size=BATCH_SIZE, n_process=WORKERS,
                             disable=["ner", "parser"])
 

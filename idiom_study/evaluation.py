@@ -1,3 +1,4 @@
+"""Diagnostic freezing, inference runs, blind review sheets, and automatic and human scoring."""
 import csv
 import hashlib
 import json
@@ -13,6 +14,13 @@ from .systems import DIRECT_BUDGET_USD, DIRECT_PRICE_CEILING, DIRECT_PROVIDER
 
 
 def freeze(args):
+    """Freeze the idiom diagnostic set from adjudicated source labels.
+
+    Picks up to 60 figurative, 20 literal, and 20 ordinary UN inputs, spreading the picks across
+    idiom types and documents. Ordinary inputs are matched to the figurative ones by length and
+    five-year period. With fewer than 40 figurative inputs or 15 idiom types, --tide adds up to
+    20 external figurative and literal pairs. Writes diagnostic.jsonl and audit.json.
+    """
     out = args.out
     inputs = {row["id"]: row for row in read_rows(out / "candidates.jsonl")}
     reviewed = {}
@@ -89,6 +97,7 @@ def freeze(args):
 
 
 def validate_split(out, diagnostic):
+    """Raise if dev shares documents or English with test or the UN diagnostic rows."""
     dev, test = (read_rows(out / f"{name}.jsonl") for name in ("dev", "test"))
     test += [row for row in diagnostic if row["source"] == "un"]
     dev_docs = {row["document"] for row in dev}
@@ -112,6 +121,11 @@ def memory_predictions(memory, inputs, group, max_ngram):
 
 
 def compare_memory_ngrams(args):
+    """Score BM25 queries with maximum n-gram widths 1-4 on dev and test.
+
+    The best phrase width (2-4) by development chrF becomes selected_max_ngram, with ties going
+    to the shorter width.
+    """
     out = args.out
     settings = json.loads((out / "memory-selection.json").read_text())["selected"]
     dev = read_rows(out / "dev.jsonl")
@@ -151,6 +165,12 @@ def compare_memory_ngrams(args):
 
 
 def few_shot_examples(development, diagnostic):
+    """Pick the three development pairs used as System 4 examples.
+
+    Candidates exclude the five smoke inputs and any diagnostic English, and are ordered by an
+    ID hash so every run picks the same pairs. Each example has 5-40 words and comes from its
+    own document.
+    """
     excluded = {normalized(row["en"]) for row in [*development[:5], *diagnostic]}
     docs = {row["document"] for row in development[:5]}
     examples = []
@@ -169,6 +189,12 @@ def few_shot_examples(development, diagnostic):
 
 
 def inference(args):
+    """Run the conditions selected by the CLI flags and write predictions, rewrites, and a manifest.
+
+    Smoke runs translate five development inputs and record a pass or fail report. A full run
+    that calls a chat model requires a passing smoke report with identical settings. When a
+    rewrite leaves the English unchanged, its paraphrase condition reuses the direct output.
+    """
     out = args.out
     prefix, conditions = run_conditions(args)
     memory_settings = None
@@ -287,6 +313,11 @@ def run_conditions(args):
 
 
 def review_packets(args):
+    """Write blinded reviewer-1.csv and reviewer-2.csv sheets and the private review-key.jsonl.
+
+    Item keys are shuffled, and each sheet has its own order. Raises if any output is missing or
+    came from a different frozen diagnostic set.
+    """
     out = args.out
     if args.second_review_pairs is not None:
         if not args.standalone:
@@ -331,6 +362,11 @@ def review_packets(args):
 
 
 def short_second_review(out, pair_count, seed):
+    """Write reviewer-2-short.csv from reviewer 2's rows for `pair_count` random TIDE pairs.
+
+    Only pairs with both senses translated by both systems qualify. An existing short sheet is
+    never overwritten.
+    """
     inputs = {row["id"]: row for row in read_rows(out / "diagnostic.jsonl")}
     mapping = read_rows(out / "review-key.jsonl")
     sheet = read_review(out / "reviewer-2.csv")
@@ -357,6 +393,10 @@ def short_second_review(out, pair_count, seed):
 
 
 def token_f1(outputs, references):
+    """Return case-sensitive token F1 (0-100) pooled over all segments with the 13a tokenizer.
+
+    An empty output still adds its reference tokens to the total.
+    """
     from sacrebleu.tokenizers.tokenizer_13a import Tokenizer13a
 
     tokenize = Tokenizer13a()
@@ -383,6 +423,11 @@ def translation_metrics(rows, references):
 
 
 def score(args):
+    """Score general UN outputs for the selected mode and write <prefix>-results.json and .md.
+
+    Few-shot scoring also scores the zero-shot llm-only run, after checking that both used the
+    same model, prompt, settings, and inputs. --reviews adds human results.
+    """
     out = args.out
     if args.standalone:
         if not args.reviews:
@@ -431,6 +476,12 @@ def score(args):
 
 
 def human_results(out, paths, standalone=False):
+    """Summarize binary review ratings by source and sense, with raw agreement and Cohen's kappa.
+
+    When reviewer 2 rated only a subset, system scores use reviewer 1 and agreement uses the
+    shared items. Paired differences compare llm with memory in standalone mode, and otherwise
+    each paraphrase condition with its direct condition.
+    """
     inputs = {row["id"]: row for row in read_rows(out / "diagnostic.jsonl")}
     mapping = {row["key"]: row for row in read_rows(out / "review-key.jsonl")}
     labels = ("adequate", "literal_error", "appropriate_french_idiom") if standalone else ("adequate", "literal_error")

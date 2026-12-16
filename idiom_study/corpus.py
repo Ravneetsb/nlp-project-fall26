@@ -1,3 +1,5 @@
+"""UN corpus preparation (document-level splits, lexical idiom matching, review candidates)
+and the JSONL and CSV helpers shared by the study."""
 import csv
 import hashlib
 import itertools
@@ -8,7 +10,6 @@ import unicodedata
 from collections import Counter, defaultdict
 from contextlib import ExitStack
 from functools import lru_cache
-from pathlib import Path
 
 
 def read_rows(path):
@@ -40,6 +41,12 @@ def sha256(path):
 
 
 class Matcher:
+    """Return the lexicon labels whose multiword forms occur as whole-word runs in a byte string.
+
+    Lexicon lines are `label` or `label<TAB>variant`. Matching uses an Aho-Corasick automaton
+    when pyahocorasick is installed and falls back to an equivalent first-word scan.
+    """
+
     def __init__(self, lexicon):
         forms = defaultdict(dict)
         for line in lexicon.read_text().splitlines():
@@ -78,6 +85,8 @@ class Matcher:
 
 
 class Reservoir:
+    """Seeded uniform sample of at most `capacity` rows from a stream (reservoir sampling)."""
+
     def __init__(self, capacity, seed):
         self.capacity = capacity
         self.random = random.Random(seed)
@@ -95,6 +104,10 @@ class Reservoir:
 
 
 def quotas(years, capacity):
+    """Split capacity across years in proportion to their counts.
+
+    Largest remainders make the parts sum exactly to min(capacity, total).
+    """
     total = sum(years.values())
     if not total:
         return {}
@@ -114,6 +127,13 @@ def unpack(record):
 
 
 def prepare(args):
+    """Split the UN corpus and write the study's sampled inputs.
+
+    A seeded hash assigns whole documents to memory, dev, or test (80/10/10), and each split is
+    sampled in proportion to its rows per year. One-to-one aligned test rows of five or more
+    words feed the source review: lexicon hits become audit and candidate rows, and the rest are
+    controls. Writes the split JSONL files, candidates.jsonl, source-review.csv, and corpus.json.
+    """
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
     paths = [args.corpus / f"UNv1.0.en-fr.{ext}" for ext in ("en", "fr", "ids")]
@@ -135,6 +155,7 @@ def prepare(args):
             counts[split][year] += 1
     sizes = dict(memory=args.memory, dev=args.dev, test=args.test)
     targets = {name: quotas(counts[name], limit) for name, limit in sizes.items()}
+    # Dev and test pools keep twice their quota so rows dropped as duplicates can be replaced.
     pools = {
         (name, year): Reservoir(min(counts[name][year], cap * 2 if name != "memory" else cap),
                                 f"{args.seed}:{name}:{year!r}")
@@ -182,6 +203,9 @@ def prepare(args):
 
     if totals["rows"] != sum(sum(years.values()) for years in counts.values()):
         raise ValueError("Metadata changed during the corpus scan")
+    # Splits fill in this order, and dev and memory skip English already used by an evaluation
+    # split. Memory may repeat its own English. Each selected() generator is consumed within its
+    # loop iteration, so it closes over the current name and year_counts.
     seen = set()
     retained = {}
     for name in ("test", "dev", "memory"):
@@ -214,6 +238,7 @@ def prepare(args):
     rows = []
     dev_sources = {normalized(row["en"]) for row in read_rows(out / "dev.jsonl")}
     review_sources = set(dev_sources)
+    # Audit rows skip only dev overlaps so the audit stays a uniform sample of lexical hits.
     for role, pool in (("audit", audit.rows), ("candidate", enriched[:args.candidates]),
                        ("control", controls.rows)):
         for record in pool:

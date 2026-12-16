@@ -1,3 +1,5 @@
+"""Direct baseline for System 5: fine-tune mBART-25 on UN English-French pairs and translate the
+same evaluation inputs as the AMR pipeline."""
 import argparse
 import hashlib
 import heapq
@@ -25,6 +27,8 @@ RESUME_STATE = "seq2seq-resume.pt"
 
 
 def load_inputs(args):
+    """Load the frozen UN splits and TIDE diagnostic, plus the written idiom test and its
+    figurative paraphrases when given."""
     study = args.study
     diagnostic = read_rows(study / "diagnostic.jsonl")
     validate_split(study, diagnostic)
@@ -53,6 +57,11 @@ def load_inputs(args):
 
 
 def sample_training(path, groups, count):
+    """Pick `count` memory pairs for the CPU pilot in a fixed seeded order.
+
+    Skips evaluation documents and English, duplicates, and pairs outside 5-40 English or 5-48
+    French words.
+    """
     held_out = {normalized(row["en"]) for rows in groups.values() for row in rows}
     test_docs = {row.get("document") for rows in groups.values() for row in rows}
 
@@ -80,6 +89,10 @@ def sample_training(path, groups, count):
 
 
 def full_training_sample(path, groups):
+    """Return every eligible memory pair in seeded order for the full run.
+
+    Sorting each block of 1,024 pairs by length reduces padding while keeping the blocks shuffled.
+    """
     held_out = {normalized(row["en"]) for rows in groups.values() for row in rows}
     held_out_documents = {row.get("document") for rows in groups.values() for row in rows}
     sample = []
@@ -110,6 +123,12 @@ def open_model(args):
 
 
 def backward_batch(model, inputs, device, torch):
+    """Accumulate gradients for one batch and return its token-weighted loss.
+
+    On CUDA the batch is split into microbatches of about CUDA_TARGET_TOKENS_PER_MICROBATCH padded
+    label tokens. Weighting each loss by its share of label tokens keeps the gradient equal to a
+    single full-batch step.
+    """
     labels = inputs["labels"]
     token_counts = labels.ne(-100).sum(dim=1).tolist()
     total_tokens = sum(token_counts)
@@ -129,6 +148,11 @@ def backward_batch(model, inputs, device, torch):
 
 
 def fit(args, groups):
+    """Fine-tune the query and value weights of the last two decoder cross-attention blocks.
+
+    Trains for one epoch and writes the weights and seq2seq-training.json. The full run also
+    saves resumable state every --checkpoint-every batches.
+    """
     import torch
     from safetensors.torch import save_file
 
@@ -161,6 +185,7 @@ def fit(args, groups):
         if name.startswith(("model.decoder.layers.10.", "model.decoder.layers.11.")) and name.endswith(
             ("encoder_attn.q_proj.weight", "encoder_attn.v_proj.weight")
         ):
+            # Trainable weights stay float32 even when the rest of the model runs in bfloat16.
             parameter.data = parameter.float()
             parameters[name] = parameter.requires_grad_(True)
     if len(parameters) != 4:
@@ -222,6 +247,10 @@ def input_hashes(groups):
 
 
 def translate(model, tokenizer, groups, torch):
+    """Greedy-decode each group in length-sorted batches.
+
+    Inputs longer than MAX_INPUT_TOKENS are skipped and recorded as input_too_long.
+    """
     predictions = []
     start_token = tokenizer.lang_code_to_id["fr_XX"]
     with torch.inference_mode():
@@ -249,6 +278,12 @@ def translate(model, tokenizer, groups, torch):
 
 
 def evaluate(args, groups):
+    """Translate every group with the trained weights and score them.
+
+    Dev and test are always scored, and the written groups only with --references. Raises
+    unless the checkpoint and inputs match the training manifest. CPU runs quantize linear
+    layers to int8.
+    """
     import torch
     from safetensors.torch import load_file
 

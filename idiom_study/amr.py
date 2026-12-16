@@ -1,8 +1,9 @@
+"""System 5: English to AMR to French through the Podman runtime in amr_runtime/, plus the
+sense-flag experiment."""
 import csv
 import hashlib
 import json
 import subprocess
-from pathlib import Path
 
 from .corpus import read_rows, sha256, write_json, write_rows
 from .evaluation import translation_metrics, validate_split
@@ -26,6 +27,11 @@ def model_assets(models):
 
 
 def run_amr(models, inputs):
+    """Send inputs to the AMR container and return (predictions, runtime versions).
+
+    The container reads JSON lines on stdin and prints one `AMR_RESULT <json>` line. Predictions
+    must come back in input order.
+    """
     expected = [(row["group"], row["id"]) for row in inputs]
     if len(set(expected)) != len(expected):
         raise ValueError("Duplicate AMR input IDs within a split")
@@ -45,6 +51,11 @@ def run_amr(models, inputs):
 
 
 def translate_amr(args):
+    """Translate dev, test, and the diagnostic set through AMR and score dev and test.
+
+    --smoke uses five development inputs and two spill-the-beans probes. --sense-csv runs the
+    sense-flag experiment instead.
+    """
     out = args.out
     models = args.models_dir.resolve()
     assets = model_assets(models)
@@ -113,6 +124,11 @@ def read_sense_csv(path, required):
 
 
 def sense_experiment(args, models, assets):
+    """Compare plain input, an English sense prefix, and, when given, figurative paraphrases.
+
+    Literal rows reuse the plain output in the paraphrase condition. --references adds
+    automatic scores; without it the report counts outputs only.
+    """
     rows = read_sense_csv(args.sense_csv, ("id", "en", "sense"))
     if not rows:
         raise ValueError("The sense CSV is empty")

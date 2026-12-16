@@ -1,9 +1,10 @@
+"""Translation backends: the BM25 translation memory (System 3), OpenRouter or local chat
+models (System 4 and the idiom rewriter), and Marian."""
 import hashlib
 import json
 import os
 import sqlite3
 import time
-from collections import Counter
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -26,6 +27,8 @@ REWRITE = ("The user sends JSON containing English text and candidate idiom name
 
 
 class Memory:
+    """SQLite FTS5 translation memory that returns the French side of the best BM25 match."""
+
     def __init__(self, path, *, read_only=False):
         if read_only:
             self.db = sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True)
@@ -33,6 +36,11 @@ class Memory:
             self.db = sqlite3.connect(path)
 
     def build(self, out, limit, seed):
+        """Index up to `limit` memory pairs and return the count.
+
+        English that also occurs in the dev, test, or candidate splits is excluded. A seeded
+        hash orders the pairs, so each smaller index is a subset of every larger one.
+        """
         excluded = {normalized(row["en"]) for name in ("dev", "test", "candidates")
                     for row in read_rows(out / f"{name}.jsonl")}
         self.db.executescript("""
@@ -57,6 +65,12 @@ class Memory:
         return self.db.execute("SELECT count(*) FROM pairs").fetchone()[0]
 
     def translate(self, text, *, max_ngram=1):
+        """Return (french, pair_id) for the best match, or ("", None) when nothing matches.
+
+        The query uses up to six of the input's rarest words. With max_ngram > 1 it adds every
+        n-gram up to that width that contains one of them. A pair with the same English as the
+        input is never returned.
+        """
         source = normalized(text)
         tokens = source.split()
         terms = sorted({word for word in tokens if len(word) > 2})
@@ -87,6 +101,11 @@ class Memory:
 
 
 def build_memory(args):
+    """Build the nested 100k, 500k, and 1M memory indexes and pick one by development chrF.
+
+    The smallest index within 1 chrF point of the best is selected, trading a negligible
+    score difference for faster lookups. The choice is written to memory-selection.json.
+    """
     from sacrebleu.metrics import CHRF
 
     out = args.out
@@ -121,6 +140,13 @@ def build_memory(args):
 
 
 class Chat:
+    """OpenRouter or local llama-server client with a SQLite response cache.
+
+    Standalone System 4 runs enforce the $5 budget themselves by reserving the worst-case
+    cost of each request. Combined runs instead require a key whose OpenRouter limit is
+    non-resetting and at most $5.
+    """
+
     def __init__(self, args, cache):
         self.local = args.backend == "local"
         self.direct_run = (args.llm_only or getattr(args, "llm_few_shot", False)) and not self.local
@@ -145,6 +171,10 @@ class Chat:
                 raise ValueError("Use a dedicated OpenRouter key with a non-resetting USD 5 or lower limit")
 
     def request(self, url, payload=None):
+        """POST payload (GET when None), retrying timeouts and transient HTTP errors twice.
+
+        Standalone runs reserve budget before every attempt and record the reported cost.
+        """
         headers = {"Content-Type": "application/json"}
         if not self.local:
             headers["Authorization"] = f"Bearer {self.key}"
@@ -170,6 +200,11 @@ class Chat:
             time.sleep(2 ** attempt)
 
     def reserve_direct_request(self, data, max_tokens):
+        """Reserve one request's worst-case cost and return its row ID.
+
+        Amounts are in billionths of a dollar. Payload bytes plus 256 bound the prompt tokens.
+        Raises once total reservations would exceed DIRECT_BUDGET_USD.
+        """
         prompt_limit = len(data) + 256
         reserved = 1000 * (prompt_limit * DIRECT_PRICE_CEILING["prompt"]
                            + max_tokens * DIRECT_PRICE_CEILING["completion"])
@@ -190,6 +225,11 @@ class Chat:
         return dict(reserved_usd=reserved / 10**9, reported_usd=cost, attempts=attempts)
 
     def complete(self, operation, text, *, examples=()):
+        """Return the reply to a "translate" or "rewrite" request.
+
+        Examples become prior user and assistant turns. Replies are cached by URL and payload,
+        so reruns cost nothing. Empty or truncated replies raise instead of being cached.
+        """
         rewrite = operation == "rewrite"
         model, provider = (PARAPHRASER, "DeepInfra") if rewrite else (TRANSLATOR, "OpenAI")
         url = self.url
@@ -220,6 +260,7 @@ class Chat:
         return content
 
     def rewrite(self, row):
+        """Return (english, sense). Only figurative uses of the row's idiom hits are rewritten."""
         if not row["hits"]:
             return row["en"], "unmatched"
         prompt = json.dumps({"english": row["en"], "candidates": row["hits"]}, ensure_ascii=False)

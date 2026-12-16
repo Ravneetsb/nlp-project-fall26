@@ -1,3 +1,5 @@
+"""Runs inside the AMR container. Parses English JSON lines from stdin with amrlib, generates
+French with the m-amr2text fairseq model, and prints one `AMR_RESULT <json>` line."""
 import json
 import re
 import subprocess
@@ -12,6 +14,11 @@ import torch
 
 
 def linearize(graph):
+    """Flatten a PENMAN graph into the generator's bracketed token format.
+
+    Variables become their concepts, sense suffixes such as -01 are dropped, and quotes are
+    stripped from constants.
+    """
     tree = penman.parse(graph)
     concepts = penman.decode(graph).instances()
     labels = {node.source: re.sub(r"-\d{2}$", "", node.target) for node in concepts}
@@ -31,9 +38,14 @@ def linearize(graph):
 
 
 def generate(models, graphs):
+    """Generate French for linearized graphs and return {graph index: text}.
+
+    An index is missing when fairseq produced no hypothesis for that graph.
+    """
     if not graphs:
         return {}
     processor = sentencepiece.SentencePieceProcessor(model_file=str(models / "m_amr_to_text.spm"))
+    # The leading language token selects French from the multilingual generator.
     data = "".join(f"fr_token {graph}\n" for graph in graphs)
     result = subprocess.run(
         ["fairseq-interactive", str(models), "--path", str(models / "m_amr_to_text.pt"),
@@ -61,6 +73,11 @@ def load_parser(models, *, beams=1):
 
 
 def translate(models, parser, rows):
+    """Parse rows to AMR, generate French, and return predictions with runtime versions.
+
+    Quantizes the parser's linear layers to int8 in place for CPU speed. Unparseable graphs get
+    error invalid_amr, and input_truncated marks inputs over the parser's token limit.
+    """
     torch.ao.quantization.quantize_dynamic(parser.model, {torch.nn.Linear}, dtype=torch.qint8, inplace=True)
     outputs = []
     inputs = []

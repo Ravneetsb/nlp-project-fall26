@@ -4,7 +4,7 @@ SacreBLEU, chrF, and token F1 use a 0–100 scale. Token F1 pools case-sensitive
 
 ## General UN translation
 
-The development split has 100 segments and the held-out test has 200. Both use the original UN French references. The standalone System 3 baseline and the 1-gram sweep produced identical held-out translations. System 4 used GPT-4.1 mini through OpenRouter's Azure provider for both prompt configurations. [UN test set](test-set.csv)
+The development split has 100 segments and the held-out test has 200. Both use the original UN French references. The standalone System 3 baseline and the 1-gram sweep produced identical held-out translations. System 4 used GPT-4.1 mini through OpenRouter's Azure provider for both prompt configurations. [UN test set](../data/shared/test-set.csv)
 
 | System and configuration | Dev BLEU | Dev chrF | Dev token F1 | Dev outputs | Test BLEU | Test chrF | Test token F1 | Test outputs |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -20,13 +20,13 @@ The development split has 100 segments and the held-out test has 200. Both use t
 | 5 · Direct mBART-25, 256 pairs | 1.03 | 10.85 | 6.92 | 100/100 | 0.84 | 11.07 | 6.96 | 197/200 |
 | 5 · Direct mBART-25, 997,125 pairs | 12.55 | 34.80 | 35.57 | 100/100 | 12.18 | 34.65 | 35.03 | 200/200 |
 
-[BM25 sweep](data/study/memory-ngrams-results.json) · [5–6-gram extension](data/study/memory-ngrams-extension-results.json) · [System 4](data/study/llm-few-shot-results.json) · [AMR](data/study/amr-results.json) · [mBART pilot](data/study/amr-seq2seq/seq2seq-results.json) · [Full-sample mBART](data/study/amr-seq2seq-full/seq2seq-results.json)
+[BM25 sweep](../data/study/memory-ngrams-results.json) · [5–6-gram extension](../data/study/memory-ngrams-extension-results.json) · [System 4](../data/study/llm-few-shot-results.json) · [AMR](../data/study/amr-results.json) · [mBART pilot](../data/study/amr-seq2seq/seq2seq-results.json) · [Full-sample mBART](../data/study/amr-seq2seq-full/seq2seq-results.json)
 
-AMR truncated 0 development inputs and 3 test inputs. Both direct mBART-25 runs trained the same four attention matrices for one epoch. The 256-pair pilot used a batch of 4 and decoded with dynamic int8 quantization on CPU. The 997,125-pair run used a batch of 32 and decoded in bfloat16 on an RTX 5080. Both used the same evaluation inputs. [AMR manifest](data/study/amr-manifest.json) · [Pilot training manifest](data/study/amr-seq2seq/seq2seq-training.json) · [Full-sample training manifest](data/study/amr-seq2seq-full/seq2seq-training.json)
+AMR truncated 0 development inputs and 3 test inputs. Both direct mBART-25 runs trained the same four attention matrices for one epoch. The 256-pair pilot used a batch of 4 and decoded with dynamic int8 quantization on CPU. The 997,125-pair run used a batch of 32 and decoded in bfloat16 on an RTX 5080. Both used the same evaluation inputs. [AMR manifest](../data/study/amr-manifest.json) · [Pilot training manifest](../data/study/amr-seq2seq/seq2seq-training.json) · [Full-sample training manifest](../data/study/amr-seq2seq-full/seq2seq-training.json)
 
 ### System 3 index size
 
-These runs used unigram queries on the 100 development inputs. Lookup times come from the original index selection run. SacreBLEU and token F1 were computed from the saved indexes, and chrF and coverage matched the original report. [Index selection](data/study/memory-selection.json)
+These runs used unigram queries on the 100 development inputs. Lookup times come from the original index selection run. SacreBLEU and token F1 were computed from the saved indexes, and chrF and coverage matched the original report. [Index selection](../data/study/memory-selection.json)
 
 | Indexed pairs | SacreBLEU | chrF | Token F1 | Outputs | Mean lookup (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -49,7 +49,7 @@ Each wider BM25 query includes the shorter n-grams. Development chrF peaked at 2
 
 ## Written idiom test
 
-The test contains 20 figurative and 20 literal sentences. Scores use one provisional draft French reference per sentence. The separate AMR sense experiment reran plain AMR, so its plain scores have their own row. [Written inputs](idiom-test-set.csv) · [Draft French references](data/study/idiom-csv-rerun/draft-french-references.csv)
+The test contains 20 figurative and 20 literal sentences. Scores use one provisional draft French reference per sentence. The separate AMR sense experiment reran plain AMR, so its plain scores have their own row. [Written inputs](../data/shared/idiom-test-set.csv) · [Draft French references](../data/study/idiom-csv-rerun/draft-french-references.csv)
 
 | System and configuration | All BLEU | All chrF | All token F1 | Figurative BLEU | Figurative chrF | Figurative token F1 | Literal BLEU | Literal chrF | Literal token F1 | All outputs |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -71,11 +71,11 @@ The test contains 20 figurative and 20 literal sentences. Scores use one provisi
 | 5 · Trained AMR, no flag | 7.14 | 39.80 | 36.22 | 9.73 | 44.81 | 39.62 | 4.87 | 35.33 | 33.39 | 40/40 |
 | 5 · Trained AMR, swapped flag | 5.56 | 37.34 | 30.76 | 6.93 | 40.61 | 33.04 | 4.36 | 34.37 | 28.82 | 40/40 |
 
-[Written test results](data/study/idiom-csv-rerun/provisional-reference-scores.json) · [AMR sense results](data/study/amr-sense/amr-sense-results.json) · [Trained AMR results](data/study/amr-sense-training/test-results.json) · [mBART pilot](data/study/amr-seq2seq/seq2seq-results.json) · [Full-sample mBART](data/study/amr-seq2seq-full/seq2seq-results.json)
+[Written test results](../data/study/idiom-csv-rerun/provisional-reference-scores.json) · [AMR sense results](../data/study/amr-sense/amr-sense-results.json) · [Trained AMR results](../data/study/amr-sense-training/test-results.json) · [mBART pilot](../data/study/amr-seq2seq/seq2seq-results.json) · [Full-sample mBART](../data/study/amr-seq2seq-full/seq2seq-results.json)
 
 ### System 5 paraphrase comparison
 
-Both models translated the same 20 figurative items in their original and paraphrased forms. Both forms use the same French references. [English paraphrases](amr-sense-test.csv)
+Both models translated the same 20 figurative items in their original and paraphrased forms. Both forms use the same French references. [English paraphrases](../data/shared/amr-sense-test.csv)
 
 | Configuration | Original BLEU | Original chrF | Original token F1 | Paraphrased BLEU | Paraphrased chrF | Paraphrased token F1 | Paraphrased outputs |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -85,7 +85,7 @@ Both models translated the same 20 figurative items in their original and paraph
 
 ### System 5 AMR parser development loss
 
-Fine-tuning used 48 training and 12 development sentences from separate TIDE idiom types. Epoch 3 had the lowest development graph loss and supplied the checkpoint for all three trained flag configurations. [Training record](data/study/amr-sense-training/training.json)
+Fine-tuning used 48 training and 12 development sentences from separate TIDE idiom types. Epoch 3 had the lowest development graph loss and supplied the checkpoint for all three trained flag configurations. [Training record](../data/study/amr-sense-training/training.json)
 
 | Parser checkpoint | Training graph loss | Development graph loss |
 | --- | ---: | ---: |
@@ -96,7 +96,7 @@ Fine-tuning used 48 training and 12 development sentences from separate TIDE idi
 
 ## Original TIDE diagnostic
 
-The 40 inputs have no French references. Generation coverage is available for the runs below. [Frozen diagnostic inputs](data/study/diagnostic.jsonl) · [Reviewer sheet](data/study/reviewer-1.csv)
+The 40 inputs have no French references. Generation coverage is available for the runs below. [Frozen diagnostic inputs](../data/study/diagnostic.jsonl) · [Reviewer sheet](../data/study/reviewer-1.csv)
 
 | System and configuration | Outputs |
 | --- | ---: |
@@ -121,4 +121,4 @@ The 40 inputs have no French references. Generation coverage is available for th
 | Automatic English rewrite followed by Marian or the LLM | Implemented in the combined runner. No scored evaluation run is saved. |
 | System 4 and 5 smoke runs | Startup checks on small batches. The full evaluation scores appear above. |
 
-[Direct Marian](direct-marian.md) · [Glossary-guided Marian](glossary-guided.md) · [Combined runner](usage.md#run-marian-and-the-automatic-rewrite-comparison)
+[Direct Marian](direct-marian.md) · [Glossary-guided Marian](glossary-guided.md) · [Combined runner](../usage.md#run-marian-and-the-automatic-rewrite-comparison)

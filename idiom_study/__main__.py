@@ -1,3 +1,4 @@
+"""Command-line entry point for the idiom study (`python -m idiom_study`)."""
 import argparse
 import json
 from collections import Counter
@@ -10,6 +11,11 @@ from .systems import build_memory
 
 
 def lexicon(args):
+    """Write the multiword idiom lexicon from MAGPIE.
+
+    Each canonical label gets its own line. Inflected variants seen at least twice add
+    `label<TAB>variant` lines.
+    """
     aliases = Counter()
     labels = set()
     with args.magpie.open() as stream:

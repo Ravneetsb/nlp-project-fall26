@@ -19,7 +19,7 @@ To reproduce the original split, use a new output directory. The script fetches 
 uv run --locked python reproduce_split.py --corpus data/en-fr --out data/study
 ```
 
-The original split has 100 UN development segments and 200 held-out UN test segments. The TIDE diagnostic and the written `idiom-test-set.csv` are separate evaluation inputs. The standard `score` command computes SacreBLEU, chrF, and token F1 against the French references in `test.jsonl`. The written test needs its own French references for automatic scoring.
+The original split has 100 UN development segments and 200 held-out UN test segments. The TIDE diagnostic and the written `data/shared/idiom-test-set.csv` are separate evaluation inputs. The standard `score` command computes SacreBLEU, chrF, and token F1 against the French references in `test.jsonl`. The written test needs its own French references for automatic scoring.
 
 To build a new split with bilingual source labels, follow the corpus preparation steps in [README.md](README.md#day-1--prepare-the-corpus). The commands for that workflow are `lexicon`, `prepare`, and `freeze`.
 
@@ -77,11 +77,11 @@ The first run also fetches the parser tokenizer. Use `--models-dir PATH` after `
 
 ### Compare literal and figurative flags
 
-The sense CSV needs `id`, `en`, and `sense` (`literal` or `figurative`). Use `idiom-test-set.csv` to compare plain input with sense-prefixed input. Use `amr-sense-test.csv` to also compare contextual English paraphrases for the figurative rows. With `--references`, supply a CSV containing one `id,fr` reference per input. The example points to the study's draft French references in the local data directory. Use your own reference path if you keep them elsewhere.
+The sense CSV needs `id`, `en`, and `sense` (`literal` or `figurative`). Use `data/shared/idiom-test-set.csv` to compare plain input with sense-prefixed input. Use `data/shared/amr-sense-test.csv` to also compare contextual English paraphrases for the figurative rows. With `--references`, supply a CSV containing one `id,fr` reference per input. The example points to the study's draft French references in the local data directory. Use your own reference path if you keep them elsewhere.
 
 ```sh
 uv run --locked python -m idiom_study --out data/study/amr-sense amr-translate \
-  --sense-csv amr-sense-test.csv \
+  --sense-csv data/shared/amr-sense-test.csv \
   --references data/study/idiom-csv-rerun/draft-french-references.csv
 ```
 
@@ -89,7 +89,7 @@ Read `amr-sense-results.json` in the specified output directory. Omit `--referen
 
 ### Train the sense-conditioned parser
 
-Use the AMR image above and provide `data/idioms/TIDE.csv`, `amr-training-paraphrases.csv`, and `idiom-test-set.csv`. Get the study's TIDE file using the corpus preparation commands in [README.md](README.md#day-1--prepare-the-corpus).
+Use the AMR image above. The commands read `data/idioms/TIDE.csv`, `data/shared/amr-training-paraphrases.csv`, and `data/shared/idiom-test-set.csv` by default. Get the study's TIDE file using the corpus preparation commands in [README.md](README.md#day-1--prepare-the-corpus).
 
 ```sh
 uv run --locked python amr_train_sense.py targets
@@ -112,9 +112,9 @@ The baseline trains on 256 UN sentence pairs by default. The first run downloads
 ```sh
 uv sync --locked --extra inference
 uv run --locked --extra inference python seq2seq_baseline.py fit \
-  --idiom-csv idiom-test-set.csv --paraphrases amr-sense-test.csv
+  --idiom-csv data/shared/idiom-test-set.csv --paraphrases data/shared/amr-sense-test.csv
 uv run --locked --extra inference python seq2seq_baseline.py evaluate \
-  --idiom-csv idiom-test-set.csv --paraphrases amr-sense-test.csv \
+  --idiom-csv data/shared/idiom-test-set.csv --paraphrases data/shared/amr-sense-test.csv \
   --references data/study/idiom-csv-rerun/draft-french-references.csv
 ```
 
@@ -139,9 +139,9 @@ mbart_python=data/models/mbart-cuda-venv/bin/python
 mbart_run=data/study/amr-seq2seq-full
 "$mbart_python" seq2seq_baseline.py fit --device cuda --all-training-pairs \
   --out "$mbart_run" --checkpoint-every 100 \
-  --idiom-csv idiom-test-set.csv --paraphrases amr-sense-test.csv
+  --idiom-csv data/shared/idiom-test-set.csv --paraphrases data/shared/amr-sense-test.csv
 "$mbart_python" seq2seq_baseline.py evaluate --device cuda --out "$mbart_run" \
-  --idiom-csv idiom-test-set.csv --paraphrases amr-sense-test.csv \
+  --idiom-csv data/shared/idiom-test-set.csv --paraphrases data/shared/amr-sense-test.csv \
   --references data/study/idiom-csv-rerun/draft-french-references.csv
 ```
 
@@ -180,11 +180,9 @@ For the combined Marian and rewrite run, generate and score the sheets without `
 
 ## Sample idioms from the UN corpus
 
-`find_idioms.py` reads the English and ID files from beside the script. If you store them in `data/en-fr/`, link them into the repository root. Run this optional sampler in an isolated Python 3.11 environment with [Idiomatch](https://pypi.org/project/idiomatch/).
+`find_idioms.py` reads `data/en-fr/UNv1.0.en-fr.en` and `data/en-fr/UNv1.0.en-fr.ids` by default. Use `--en` and `--ids` to read other copies. Run this optional sampler in an isolated Python 3.11 environment with [Idiomatch](https://pypi.org/project/idiomatch/). `data/shared/idioms.tsv` holds the output for a 1,000,000-line sample.
 
 ```sh
-ln -s data/en-fr/UNv1.0.en-fr.en UNv1.0.en-fr.en
-ln -s data/en-fr/UNv1.0.en-fr.ids UNv1.0.en-fr.ids
 uv run --no-project --python 3.11 --with idiomatch==0.2.14 \
   python find_idioms.py --sample-size 10000 --seed 42 --out data/idiom-sample.tsv
 ```

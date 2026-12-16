@@ -1,3 +1,9 @@
+"""Train and evaluate the sense-conditioned AMR parser.
+
+`targets` drafts graph targets for manual review, `fit` fine-tunes on the reviewed targets, and
+`evaluate` compares flag conditions on the held-out idiom test. Each stage runs
+amr_runtime/sense_training.py in the AMR container.
+"""
 import argparse
 import json
 import subprocess
@@ -9,6 +15,12 @@ from idiom_study.evaluation import translation_metrics
 
 
 def training_rows(args):
+    """Build training rows from the TIDE pairs listed in the paraphrase CSV.
+
+    Figurative targets come from the paraphrase and literal targets from the literal sentence.
+    Raises if an idiom type or sentence repeats, or overlaps the held-out test or the earlier
+    diagnostic.
+    """
     tide = read_sense_csv(args.tide, ("idiom", "s_f", "s_l"))
     edits = read_sense_csv(args.paraphrases, ("tide_row", "idiom", "split", "paraphrase_en"))
     held_out = read_sense_csv(args.test, ("idiom", "en"))
@@ -41,6 +53,7 @@ def training_rows(args):
 
 
 def run_stage(args, rows):
+    """Run one sense_training.py stage in the container and return its AMR_RESULT payload."""
     command = ["podman", "run", "--rm", "-i", "--pull=never",
                "-v", f"{args.models_dir.resolve()}:/models:Z",
                "-v", f"{args.out.resolve()}:/pilot:Z",
@@ -53,6 +66,10 @@ def run_stage(args, rows):
 
 
 def evaluate(args):
+    """Score the fine-tuned parser's flag conditions against the references.
+
+    Raises unless the checkpoint and test file match the training record.
+    """
     rows = read_sense_csv(args.test, ("id", "en", "sense"))
     references = read_sense_csv(args.references, ("id", "fr"))
     french = {row["id"]: row["fr"] for row in references}
@@ -91,8 +108,8 @@ def main():
     parser.add_argument("--out", type=Path, default=Path("data/study/amr-sense-training"))
     parser.add_argument("--models-dir", type=Path, default=Path("data/models/amr"))
     parser.add_argument("--tide", type=Path, default=Path("data/idioms/TIDE.csv"))
-    parser.add_argument("--paraphrases", type=Path, default=Path("amr-training-paraphrases.csv"))
-    parser.add_argument("--test", type=Path, default=Path("idiom-test-set.csv"))
+    parser.add_argument("--paraphrases", type=Path, default=Path("data/shared/amr-training-paraphrases.csv"))
+    parser.add_argument("--test", type=Path, default=Path("data/shared/idiom-test-set.csv"))
     parser.add_argument("--previous-test", type=Path, default=Path("data/study/diagnostic.jsonl"))
     parser.add_argument("--references", type=Path,
                         default=Path("data/study/idiom-csv-rerun/draft-french-references.csv"))

@@ -16,7 +16,7 @@ Marian is a neural machine translation toolkit. This study uses the English→Fr
 
 **Illustrative input.** “He stood me up.” A bilingual reviewer could accept *Il m’a posé un lapin* as a natural idiomatic translation. The French sentence illustrates a possible answer. The recorded Marian output comes from the experiment.
 
-The repository contains the CPU Marian translator. See the [shared run instructions](README.md) for the uv environment and corpus preparation. The existing inference command runs multiple conditions, so use the `marian` output for this baseline.
+The repository contains the CPU Marian translator. See the [shared run instructions](../README.md) for the uv environment and corpus preparation. The existing inference command runs multiple conditions, so use the `marian` output for this baseline.
 
 ## Evaluation
 

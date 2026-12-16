@@ -1,6 +1,38 @@
 # English–French idiom translation pilot
 
-The study compares direct Marian translation, a UN translation memory, and direct LLM translation. It repeats both neural conditions with the same automatic English idiom rewrite. See [the research report](deep-research-report.md) for the rationale.
+The study measures how English–French machine translation handles idioms. Each system translates held-out UN Parallel Corpus segments and idiom test sets with figurative and literal uses.
+
+- **System 3** retrieves French from a BM25 translation memory built on the UN corpus.
+- **System 4** prompts GPT-4.1 mini through OpenRouter, with and without three examples.
+- **System 5** translates through an Abstract Meaning Representation (AMR) graph and is compared with a direct mBART-25 baseline.
+
+The combined runner also includes direct Marian and an automatic English idiom rewrite before Marian or the LLM. Glossary-guided Marian is a documented experiment without an implementation.
+
+[usage.md](usage.md) lists the commands for every system. [docs/results.md](docs/results.md) summarizes the findings, and [docs/scores.md](docs/scores.md) has every scored configuration.
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `idiom_study/` | Main CLI (`python -m idiom_study`): corpus preparation, translation memory, LLM and Marian inference, AMR translation, review sheets, and scoring |
+| `amr_runtime/` | Podman image and in-container workers for AMR parsing, French generation, and parser fine-tuning |
+| `reproduce_split.py` | Rebuilds the original evaluation split and checks its hashes |
+| `seq2seq_baseline.py` | Direct mBART-25 baseline for System 5 |
+| `amr_train_sense.py` | Sense-conditioned AMR parser fine-tuning |
+| `find_idioms.py` | Optional Idiomatch sampler for the English UN corpus |
+| `data/shared/` | Small datasets tracked in git (below) |
+| `data/` (other folders) | Local only and ignored by git: `en-fr/` UN corpus, `idioms/` MAGPIE and TIDE, `models/`, `study/` run outputs, `reproduced-split/` |
+| `docs/` | Results, score tables, the human review sheet, and the Marian experiment plans |
+
+Tracked datasets in `data/shared/`:
+
+- `test-set.csv`: the 200 held-out UN test segments with their French references.
+- `idiom-test-set.csv`: 40 written sentences, 20 figurative and 20 literal, with idiom, sense, and intended meaning.
+- `amr-sense-test.csv`: the same 40 inputs, with contextual English paraphrases for the figurative rows.
+- `amr-training-paraphrases.csv`: English paraphrases of TIDE figurative sentences, used for AMR parser training targets.
+- `idioms.tsv`: Idiomatch hits from `find_idioms.py` on a 1,000,000-line year-balanced sample of the English UN corpus.
+
+Links from `docs/` into `data/study/` resolve only in a checkout that has the local run outputs.
 
 ## Day 1 · Prepare the corpus
 
@@ -109,9 +141,9 @@ The direct baseline fine-tunes the same mBART-25 checkpoint used by Gao et al. o
 ```sh
 uv sync --locked --extra inference
 uv run --locked --extra inference python seq2seq_baseline.py fit \
-  --idiom-csv idiom-test-set.csv --paraphrases amr-sense-test.csv
+  --idiom-csv data/shared/idiom-test-set.csv --paraphrases data/shared/amr-sense-test.csv
 uv run --locked --extra inference python seq2seq_baseline.py evaluate \
-  --idiom-csv idiom-test-set.csv --paraphrases amr-sense-test.csv \
+  --idiom-csv data/shared/idiom-test-set.csv --paraphrases data/shared/amr-sense-test.csv \
   --references data/study/idiom-csv-rerun/draft-french-references.csv
 ```
 
@@ -142,7 +174,7 @@ The full run saves scores in `amr-results.json`, development and test prediction
 The sense experiment compares plain AMR with an English sense prefix such as `Figurative sense:`. The input CSV needs `id`, `en`, and `sense` (`literal` or `figurative`). To add a third condition, give each figurative input a contextual English rewrite in `paraphrase_en`. The paraphrase condition uses the original English for literal inputs. The experiment uses the diagnostic’s correct sense labels to measure what happens when the sense is supplied.
 
 ```sh
-uv run --locked python -m idiom_study --out data/study/amr-sense amr-translate --sense-csv amr-sense-test.csv
+uv run --locked python -m idiom_study --out data/study/amr-sense amr-translate --sense-csv data/shared/amr-sense-test.csv
 ```
 
 Add `--references PATH` to score against a French CSV with `id` and `fr` columns. The results separate figurative and literal inputs. The prediction file records the exact English text sent to the parser, its graph, and the French generated from that graph.

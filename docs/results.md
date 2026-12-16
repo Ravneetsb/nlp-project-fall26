@@ -4,7 +4,7 @@ Token F1 (0–100) measures case-sensitive unigram overlap using the SacreBLEU 1
 
 ## General UN translation
 
-The held-out test contains 200 English–French segments scored against the original UN French references. [UN test set](test-set.csv)
+The held-out test contains 200 English–French segments scored against the original UN French references. [UN test set](../data/shared/test-set.csv)
 
 | System | SacreBLEU | chrF | Token F1 | Outputs |
 | --- | ---: | ---: | ---: | ---: |
@@ -15,7 +15,7 @@ The held-out test contains 200 English–French segments scored against the orig
 | 5 · Direct mBART-25, 256 pairs | 0.84 | 11.07 | 6.96 | 197/200 |
 | 5 · Direct mBART-25, 997,125 pairs | 12.18 | 34.65 | 35.03 | 200/200 |
 
-[Translation memory](data/study/memory-only-results.json) · [System 4 comparison](data/study/llm-few-shot-results.json) · [AMR scores](data/study/amr-results.json) · [Full-sample mBART scores](data/study/amr-seq2seq-full/seq2seq-results.json)
+[Translation memory](../data/study/memory-only-results.json) · [System 4 comparison](../data/study/llm-few-shot-results.json) · [AMR scores](../data/study/amr-results.json) · [Full-sample mBART scores](../data/study/amr-seq2seq-full/seq2seq-results.json)
 
 ### AMR coverage and input truncation
 
@@ -35,7 +35,7 @@ The CPU pilot often copied English or repeated tokens. Three UN test outputs wer
 | 256 | 1.03 | 10.85 | 6.92 | 100/100 |
 | 997,125 | 12.55 | 34.80 | 35.57 | 100/100 |
 
-[Pilot scores](data/study/amr-seq2seq/seq2seq-results.json) · [Pilot training manifest](data/study/amr-seq2seq/seq2seq-training.json) · [Full-sample training manifest](data/study/amr-seq2seq-full/seq2seq-training.json)
+[Pilot scores](../data/study/amr-seq2seq/seq2seq-results.json) · [Pilot training manifest](../data/study/amr-seq2seq/seq2seq-training.json) · [Full-sample training manifest](../data/study/amr-seq2seq-full/seq2seq-training.json)
 
 ## Translation-memory experiments
 
@@ -47,7 +47,7 @@ The CPU pilot often copied English or repeated tokens. Three UN test outputs wer
 | 500,000 | 25.80 | 24.57 | 100/100 | 46.4 |
 | 997,073 | 27.79 | 26.00 | 100/100 | 95.0 |
 
-[Index selection](data/study/memory-selection.json)
+[Index selection](../data/study/memory-selection.json)
 
 ### N-gram length on the UN splits
 
@@ -62,11 +62,11 @@ Each query includes all shorter n-grams. The extension stopped at 6-grams when d
 | 5 | 12.80 | 29.95 | 28.64 | 100/100 | 439.5 | 11.28 | 30.44 | 28.62 | 199/200 | 409.6 |
 | 6 | 12.83 | 29.88 | 28.73 | 100/100 | 533.4 | 11.67 | 30.89 | 28.79 | 199/200 | 540.3 |
 
-[1–4-gram sweep](data/study/memory-ngrams-results.json) · [5–6-gram extension](data/study/memory-ngrams-extension-results.json)
+[1–4-gram sweep](../data/study/memory-ngrams-results.json) · [5–6-gram extension](../data/study/memory-ngrams-extension-results.json)
 
 ## Original TIDE diagnostic
 
-The diagnostic contains 20 figurative and 20 literal inputs. It has no French references. The saved bilingual review sheets have no completed ratings. [Frozen TIDE inputs](data/study/diagnostic.jsonl) · [UN candidate audit](data/study/audit.json)
+The diagnostic contains 20 figurative and 20 literal inputs. It has no French references. The saved bilingual review sheets have no completed ratings. [Frozen TIDE inputs](../data/study/diagnostic.jsonl) · [UN candidate audit](../data/study/audit.json)
 
 | System | Configurations | Outputs | Token F1 |
 | --- | ---: | ---: | ---: |
@@ -81,7 +81,7 @@ The diagnostic contains 20 figurative and 20 literal inputs. It has no French re
 
 ## Written idiom test
 
-The new test contains 40 written sentences, with 20 figurative and 20 literal uses. All scores below compare against one assistant-drafted French reference per sentence. They measure provisional reference overlap. [New idiom test set](idiom-test-set.csv) · [Draft references](data/study/idiom-csv-rerun/draft-french-references.csv)
+The new test contains 40 written sentences, with 20 figurative and 20 literal uses. All scores below compare against one assistant-drafted French reference per sentence. They measure provisional reference overlap. [New idiom test set](../data/shared/idiom-test-set.csv) · [Draft references](../data/study/idiom-csv-rerun/draft-french-references.csv)
 
 ### Translation systems
 
@@ -99,7 +99,7 @@ The new test contains 40 written sentences, with 20 figurative and 20 literal us
 | 5 · Direct mBART-25, 256 pairs | 0.45 | 14.12 | 10.09 | 0.88 | 15.72 | 13.74 | 0.32 | 12.65 | 7.34 | 40/40 |
 | 5 · Direct mBART-25, 997,125 pairs | 5.55 | 25.09 | 29.81 | 5.92 | 24.74 | 29.96 | 5.17 | 25.47 | 29.68 | 40/40 |
 
-[Scores by sense](data/study/idiom-csv-rerun/provisional-reference-scores.json) · [System outputs](data/study/idiom-csv-rerun/translations.csv) · [Blind review sheet](data/study/idiom-csv-rerun/review.csv)
+[Scores by sense](../data/study/idiom-csv-rerun/provisional-reference-scores.json) · [System outputs](../data/study/idiom-csv-rerun/translations.csv) · [Blind review sheet](../data/study/idiom-csv-rerun/review.csv)
 
 ### AMR sense flags before fine-tuning
 
@@ -111,7 +111,7 @@ Plain AMR was rerun in this batch. The paraphrase condition uses a supplied cont
 | Correct sense prefix | 5.81 | 38.10 | 32.68 | 6.49 | 41.31 | 34.36 | 5.19 | 35.18 | 31.22 | 40/40 |
 | Correct sense + English paraphrase | 8.31 | 39.76 | 35.40 | 10.90 | 43.56 | 37.27 | 6.20 | 36.33 | 33.88 | 40/40 |
 
-[Sense experiment scores](data/study/amr-sense/amr-sense-results.json) · [Parser inputs, graphs, and translations](data/study/amr-sense/amr-sense-predictions.jsonl)
+[Sense experiment scores](../data/study/amr-sense/amr-sense-results.json) · [Parser inputs, graphs, and translations](../data/study/amr-sense/amr-sense-predictions.jsonl)
 
 ### System 5 paraphrase comparison
 
@@ -123,7 +123,7 @@ Each configuration translated the same 20 figurative sentences and their English
 | Direct mBART-25, 256 pairs | 0.88 | 0.20 | -0.67 | 15.72 | 12.01 | 13.74 | 6.47 |
 | Direct mBART-25, 997,125 pairs | 5.92 | 2.96 | -2.96 | 24.74 | 27.70 | 29.96 | 28.83 |
 
-[Paraphrases](amr-sense-test.csv) · [Pilot outputs](data/study/amr-seq2seq/seq2seq-predictions.jsonl) · [Full-sample outputs](data/study/amr-seq2seq-full/seq2seq-predictions.jsonl)
+[Paraphrases](../data/shared/amr-sense-test.csv) · [Pilot outputs](../data/study/amr-seq2seq/seq2seq-predictions.jsonl) · [Full-sample outputs](../data/study/amr-seq2seq-full/seq2seq-predictions.jsonl)
 
 ### AMR fine-tuning
 
@@ -136,7 +136,7 @@ The pilot used 48 training sentences and 12 development sentences from separate 
 | Epoch 2 | 0.3539 | 0.3249 |
 | Epoch 3 | 0.3250 | 0.3203 |
 
-[Training record](data/study/amr-sense-training/training.json)
+[Training record](../data/study/amr-sense-training/training.json)
 
 ### Fine-tuned AMR on the written test
 
@@ -146,4 +146,4 @@ The pilot used 48 training sentences and 12 development sentences from separate 
 | Trained parser, no flag | 7.14 | 39.80 | 36.22 | 9.73 | 44.81 | 39.62 | 4.87 | 35.33 | 33.39 | 40/40 |
 | Trained parser, swapped flag | 5.56 | 37.34 | 30.76 | 6.93 | 40.61 | 33.04 | 4.36 | 34.37 | 28.82 | 40/40 |
 
-[Held-out scores](data/study/amr-sense-training/test-results.json) · [Held-out graphs and translations](data/study/amr-sense-training/test-predictions.jsonl)
+[Held-out scores](../data/study/amr-sense-training/test-results.json) · [Held-out graphs and translations](../data/study/amr-sense-training/test-predictions.jsonl)
